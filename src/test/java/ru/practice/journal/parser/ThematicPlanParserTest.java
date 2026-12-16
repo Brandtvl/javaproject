@@ -101,7 +101,7 @@ class ThematicPlanParserTest {
     @Test
     void hoursMatchFgosExceptTwo() throws Exception {
         Map<String, List<Topic>> plans = readRealFile();
-        List<SubjectSchedule> schedule = new FgosScheduleParser()
+        List<SubjectSchedule> schedule = new FgosScheduleParser(subjects)
                 .parse(getClass().getResourceAsStream("/fgos_schedule.xlsx"));
 
         List<String> different = new ArrayList<>();

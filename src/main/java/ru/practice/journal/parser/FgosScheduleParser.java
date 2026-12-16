@@ -9,13 +9,13 @@ import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.ss.usermodel.Workbook;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import ru.practice.journal.model.SubjectSchedule;
+import ru.practice.journal.repository.SubjectRepository;
 
 import java.io.IOException;
 import java.io.InputStream;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 
 // Чтение расписания ФГОС (xlsx). В файле одна группа (2Р1-НН-9.24).
 //
@@ -26,6 +26,10 @@ import java.util.Map;
 //   A неделя | B день | C Дата | D Время | E Дисциплина | F Кабинет | G Преподаватель
 //   Здесь предмет записан БЕЗ кода ("Численные методы"), а преподаватель только фамилией.
 //   Пустые пары (нет дисциплины) и строки "осн алгоритм экз" / "... конс" пропускаем.
+//
+// Некоторые предметы в расписании названы иначе ("Физ-ра" вместо "ОГСЭ.05 Физическая культура").
+// Такие пары названий берём из справочника предметов (SubjectRepository),
+// который Валентина может поправить на странице teachers.html.
 public class FgosScheduleParser {
 
     private static final String SCHEDULE_SHEET = "Расписание общее";
@@ -40,13 +44,14 @@ public class FgosScheduleParser {
     private static final int SUBJECT = 4;
     private static final int TEACHER = 6;
 
-    // В расписании два предмета названы не так, как в плане
-    private static final Map<String, String> OTHER_NAMES = Map.of(
-            "Физ-ра", "Физическая культура",
-            "Английский язык", "Иностранный язык в профессиональной деятельности"
-    );
-
     private final DataFormatter formatter = new DataFormatter();
+
+    // Справочник предметов: из него узнаём, что "Физ-ра" = "ОГСЭ.05 Физическая культура"
+    private final SubjectRepository subjectRepository;
+
+    public FgosScheduleParser(SubjectRepository subjectRepository) {
+        this.subjectRepository = subjectRepository;
+    }
 
     public List<SubjectSchedule> parse(InputStream in) throws IOException {
         List<SubjectSchedule> subjects = new ArrayList<>();
@@ -72,7 +77,7 @@ public class FgosScheduleParser {
                     continue; // нет даты: заголовок или пустая строка
                 }
 
-                SubjectSchedule subject = find(subjects, text(row, SUBJECT));
+                SubjectSchedule subject = find(subjects, toFgosName(text(row, SUBJECT)));
                 if (subject == null) {
                     continue; // пустая пара, экзамен, консультация
                 }
@@ -93,13 +98,22 @@ public class FgosScheduleParser {
     // и короткое без кода ("Численные методы", как в расписании).
     // Если не нашли, возвращает null.
     public static SubjectSchedule find(List<SubjectSchedule> subjects, String name) {
-        name = OTHER_NAMES.getOrDefault(name, name);
         for (SubjectSchedule s : subjects) {
             if (s.getSubject().equals(name) || withoutCode(s.getSubject()).equals(name)) {
                 return s;
             }
         }
         return null;
+    }
+
+    // Название из расписания -> название по ФГОС из справочника.
+    // Если в справочнике такого названия нет, оставляем как было.
+    private String toFgosName(String name) {
+        String fgosName = subjectRepository.findFgosName(name);
+        if (fgosName == null) {
+            return name;
+        }
+        return fgosName;
     }
 
     // "ОП.10 Численные методы" -> "Численные методы" (убираем всё до первого пробела)
