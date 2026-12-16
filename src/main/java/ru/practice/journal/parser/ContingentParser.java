@@ -38,7 +38,7 @@ public class ContingentParser {
     public List<Student> parse(InputStream in, String groupName) throws IOException {
         List<Student> students = new ArrayList<>();
 
-        try (XWPFDocument doc = new XWPFDocument(in)) {
+        try (XWPFDocument doc = OfficeFiles.openWord(in, "контингента")) {
             boolean ourGroup = false; // сейчас читаем строки нашей группы?
 
             for (XWPFParagraph paragraph : doc.getParagraphs()) {

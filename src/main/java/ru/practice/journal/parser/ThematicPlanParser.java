@@ -57,7 +57,7 @@ public class ThematicPlanParser {
     public Map<String, List<Topic>> parse(InputStream in) throws IOException {
         Map<String, List<Topic>> result = new LinkedHashMap<>();
 
-        try (XWPFDocument doc = new XWPFDocument(in)) {
+        try (XWPFDocument doc = OfficeFiles.openWord(in, "тематических планов")) {
             SubjectReader reader = null; // предмет, который сейчас читаем
 
             // Абзацы и таблицы идут вперемешку, поэтому берём их по порядку
@@ -75,6 +75,11 @@ public class ThematicPlanParser {
                     }
                 }
             }
+        }
+
+        // Ни одного заголовка "Тематический план ..." — скорее всего, загрузили не тот файл
+        if (result.isEmpty()) {
+            throw new BadFileException("В файле тематических планов не найдено ни одного «Тематический план ...»");
         }
 
         return result;
