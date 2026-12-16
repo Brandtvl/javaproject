@@ -23,11 +23,11 @@ async function checkHealth() {
         const response = await fetch('/api/health');
         const data = await response.json();
         if (data.status === 'ok') {
-            el.textContent = 'Сервер работает ✅';
+            el.textContent = 'Сервер работает';
             el.className = 'status-badge status-ok';
         }
     } catch (e) {
-        el.textContent = 'Сервер недоступен ❌';
+        el.textContent = 'Сервер недоступен';
         el.className = 'status-badge status-wip';
     }
 }
@@ -37,7 +37,7 @@ async function loadSubjects() {
     if (!select) return;
     const response = await fetch('/api/subjects');
     const subjects = await response.json();
-    select.innerHTML = '<option value="">-- Выберите предмет --</option>';
+    select.innerHTML = '<option value="">Выберите предмет</option>';
     for (const subject of subjects) {
         const option = document.createElement('option');
         option.value = subject.fgosName;
@@ -142,7 +142,7 @@ document.addEventListener('DOMContentLoaded', () => {
             if (error) {
                 showMessage('subjectMessage', error, true);
             } else {
-                showMessage('subjectMessage', 'Предмет добавлен!', false);
+                showMessage('subjectMessage', 'Предмет добавлен.', false);
                 subjectForm.reset();
                 loadSubjectsTable();
                 loadSubjects();
@@ -165,10 +165,10 @@ document.addEventListener('DOMContentLoaded', () => {
             if (error) {
                 showMessage('teacherMessage', error, true);
             } else {
-                showMessage('teacherMessage', 'Преподаватель добавлен!', false);
+                showMessage('teacherMessage', 'Преподаватель добавлен.', false);
                 teacherForm.reset();
                 loadTeachers();
             }
         });
     }
-});
+});

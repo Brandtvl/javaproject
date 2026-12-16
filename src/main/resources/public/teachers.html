@@ -8,10 +8,10 @@
 </head>
 <body>
     <header>
-        <h1>👨‍🏫 Предметы и преподаватели</h1>
+        <h1>Журнал группы</h1>
         <nav>
             <a href="index.html">Журнал</a>
-            <a href="teachers.html">Предметы и преподаватели</a>
+            <a href="teachers.html" class="active">Предметы и преподаватели</a>
         </nav>
         <span id="healthStatus" class="status-badge status-wip">Проверка...</span>
     </header>
@@ -21,20 +21,20 @@
         <div class="card">
             <h2>Предметы</h2>
             <form id="subjectForm">
-                <label>Название по ФГОС (обязательно):</label>
+                <label>Название по ФГОС</label>
                 <input type="text" name="fgosName" placeholder="ОП.12 Базы данных" required>
-                <label>Другое название (необязательно):</label>
+                <label>Другое название (если есть)</label>
                 <input type="text" name="otherName" placeholder="БД">
                 <button type="submit">Добавить предмет</button>
                 <p id="subjectMessage" class="message"></p>
             </form>
 
-            <table style="margin-top: 20px;">
+            <table>
                 <thead>
                     <tr>
                         <th>ФГОС</th>
                         <th>Другое название</th>
-                        <th>Действие</th>
+                        <th></th>
                     </tr>
                 </thead>
                 <tbody id="subjectsTableBody"></tbody>
@@ -44,22 +44,22 @@
         <div class="card">
             <h2>Преподаватели</h2>
             <form id="teacherForm">
-                <label>ФИО (обязательно):</label>
+                <label>ФИО с инициалами</label>
                 <input type="text" name="fio" placeholder="Иванов И.И." required>
-                <label>Предмет:</label>
+                <label>Предмет</label>
                 <select name="subject" id="subjectSelect" required>
-                    <option value="">-- Выберите предмет --</option>
+                    <option value="">Выберите предмет</option>
                 </select>
                 <button type="submit">Добавить преподавателя</button>
                 <p id="teacherMessage" class="message"></p>
             </form>
 
-            <table style="margin-top: 20px;">
+            <table>
                 <thead>
                     <tr>
                         <th>ФИО</th>
                         <th>Предмет</th>
-                        <th>Действие</th>
+                        <th></th>
                     </tr>
                 </thead>
                 <tbody id="teachersTableBody"></tbody>
@@ -69,4 +69,4 @@
 
     <script src="script.js"></script>
 </body>
-</html>
+</html>
