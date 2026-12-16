@@ -47,6 +47,7 @@ public class ThematicPlanParser {
     private static final Pattern NUMBER = Pattern.compile("\\d+");
 
     private final SubjectRepository subjects;
+    private final List<String> unmatchedSubjects = new ArrayList<>();
 
     public ThematicPlanParser(SubjectRepository subjects) {
         this.subjects = subjects;
@@ -56,6 +57,7 @@ public class ThematicPlanParser {
     // Если предмет не нашли в справочнике, ключом будет заголовок из файла.
     public Map<String, List<Topic>> parse(InputStream in) throws IOException {
         Map<String, List<Topic>> result = new LinkedHashMap<>();
+        unmatchedSubjects.clear();
 
         try (XWPFDocument doc = OfficeFiles.openWord(in, "тематических планов")) {
             SubjectReader reader = null; // предмет, который сейчас читаем
@@ -92,11 +94,17 @@ public class ThematicPlanParser {
         for (Subject s : subjects.findAll()) {
             String fgosName = s.getFgosName();
             String nameWithoutCode = fgosName.substring(fgosName.indexOf(' ') + 1);
+
             if (title.contains(nameWithoutCode)) {
                 return fgosName;
             }
         }
+
+        unmatchedSubjects.add(title);
         return title;
+    }
+    public List<String> getUnmatchedSubjects() {
+        return new ArrayList<>(unmatchedSubjects);
     }
 
     // Разворачивает темы в список занятий длиной count (по 2 часа на занятие).

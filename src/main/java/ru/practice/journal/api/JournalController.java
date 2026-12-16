@@ -4,12 +4,14 @@ import io.javalin.http.Context;
 import io.javalin.http.UploadedFile;
 import ru.practice.journal.excel.JournalException;
 import ru.practice.journal.excel.JournalGenerator;
+import ru.practice.journal.excel.JournalGenerationResult;
 import ru.practice.journal.parser.BadFileException;
 
 import java.io.InputStream;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
+import java.util.Base64;
 
 public class JournalController {
 
@@ -55,12 +57,12 @@ public class JournalController {
         group = group.trim();
 
         // 3. Собираем журнал. try (...) сам закроет все 4 файла после работы
-        byte[] xlsx;
+        JournalGenerationResult result;
         try (InputStream c = contingent.content();
              InputStream t = thematicPlan.content();
              InputStream f = fgos.content();
              InputStream a = academicPerformance.content()) {
-            xlsx = generator.generate(c, t, f, a, group);
+            result = generator.generateWithWarnings(c, t, f, a, group);
         } catch (JournalException | BadFileException e) {
             // Понятная ошибка, например "нет студентов группы ..." или "файл пустой"
             error(ctx, e.getMessage());
@@ -81,7 +83,18 @@ public class JournalController {
         ctx.header("Content-Disposition",
                 "attachment; filename=\"journal.xlsx\"; filename*=UTF-8''" + encoded);
         ctx.contentType(XLSX);
-        ctx.result(xlsx);
+
+        if (!result.getWarnings().isEmpty()) {
+            String warnings = String.join("; ", result.getWarnings());
+
+            String encodedWarnings = Base64.getEncoder().encodeToString(
+                    warnings.getBytes(StandardCharsets.UTF_8)
+            );
+
+            ctx.header("X-Subject-Warnings", encodedWarnings);
+        }
+
+        ctx.result(result.getXlsx());
     }
 
     private void error(Context ctx, String text) {

@@ -4,11 +4,13 @@ import org.junit.jupiter.api.Test;
 import ru.practice.journal.model.SubjectSchedule;
 import ru.practice.journal.model.Topic;
 import ru.practice.journal.repository.SubjectRepository;
+import org.apache.poi.xwpf.usermodel.XWPFDocument;
 
 import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Base64;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -136,5 +138,14 @@ class ThematicPlanParserTest {
         assertEquals("Тема 6. Численное решение обыкновенных дифференциальных уравнений", lessons.get(19));
         assertEquals("Подготовка к экзамену", lessons.get(20)); // тем на 20 занятий, ещё 3 - подготовка
         assertEquals("Подготовка к экзамену", lessons.get(22));
+    }
+    @Test
+    void unmatchedSubjectIsRecorded() {
+        ThematicPlanParser parser = new ThematicPlanParser(subjects);
+
+        String title = "Тематический план и содержание учебной дисциплины Несуществующий предмет";
+
+        assertEquals(title, parser.findSubject(title));
+        assertEquals(List.of(title), parser.getUnmatchedSubjects());
     }
 }
