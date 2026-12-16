@@ -72,7 +72,7 @@ public class JournalGenerator {
             throw new JournalException("В файле контингента нет студентов группы " + group);
         }
         Map<String, List<Topic>> plans = new ThematicPlanParser(subjects).parse(thematicPlan);
-        List<SubjectSchedule> schedules = new FgosScheduleParser().parse(schedule);
+        List<SubjectSchedule> schedules = new FgosScheduleParser(subjects).parse(schedule);
         AcademicPerformance performance = new AcademicPerformanceParser().parse(academicPerformance, group);
 
         // 2. Собираем книгу: по два листа на каждый предмет

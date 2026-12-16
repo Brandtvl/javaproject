@@ -1,7 +1,9 @@
 package ru.practice.journal.parser;
 
 import org.junit.jupiter.api.Test;
+import ru.practice.journal.model.Subject;
 import ru.practice.journal.model.SubjectSchedule;
+import ru.practice.journal.repository.SubjectRepository;
 
 import java.io.InputStream;
 import java.time.LocalDate;
@@ -10,13 +12,19 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class FgosScheduleParserTest {
 
     private List<SubjectSchedule> readRealFile() throws Exception {
+        return readRealFile(new SubjectRepository());
+    }
+
+    // Читает расписание с заданным справочником предметов
+    private List<SubjectSchedule> readRealFile(SubjectRepository repository) throws Exception {
         InputStream in = getClass().getResourceAsStream("/fgos_schedule.xlsx");
         assertNotNull(in, "нет файла fgos_schedule.xlsx в src/test/resources");
-        return new FgosScheduleParser().parse(in);
+        return new FgosScheduleParser(repository).parse(in);
     }
 
     private SubjectSchedule find(String name) throws Exception {
@@ -49,6 +57,21 @@ class FgosScheduleParserTest {
         // в расписании "Физ-ра" и "Английский язык"
         assertEquals("Капущак", find("ОГСЭ.05 Физическая культура").getTeacher());
         assertEquals(44, find("ОГСЭ.04 Иностранный язык в профессиональной деятельности").getDates().size());
+    }
+
+    @Test
+    void otherNamesAreTakenFromSubjectRepository() throws Exception {
+        // Меняем в справочнике второе название физкультуры: "Физ-ра" -> "Физкультура".
+        // Тогда строки "Физ-ра" из расписания больше не относятся к предмету,
+        // значит парсер действительно берёт пары названий из справочника, а не из кода.
+        SubjectRepository repository = new SubjectRepository();
+        repository.delete("ОГСЭ.05 Физическая культура");
+        repository.add(new Subject("ОГСЭ.05 Физическая культура", "Физкультура"));
+
+        SubjectSchedule pe = FgosScheduleParser.find(readRealFile(repository), "ОГСЭ.05 Физическая культура");
+
+        assertTrue(pe.getDates().isEmpty());
+        assertNull(pe.getTeacher());
     }
 
     @Test
