@@ -1,9 +1,12 @@
 package ru.practice.journal;
 
 import io.javalin.Javalin;
+import io.javalin.config.SizeUnit;
 import ru.practice.journal.api.HealthController;
+import ru.practice.journal.api.JournalController;
 import ru.practice.journal.api.SubjectController;
 import ru.practice.journal.api.TeacherController;
+import ru.practice.journal.excel.JournalGenerator;
 import ru.practice.journal.repository.SubjectRepository;
 import ru.practice.journal.repository.TeacherRepository;
 
@@ -27,6 +30,11 @@ public class Main {
         Javalin app = Javalin.create(config -> {
             // Файлы фронта лежат в src/main/resources/public
             config.staticFiles.add("/public");
+
+            // Лимиты на загрузку файлов: файлы бывают по несколько МБ
+            // (контингент около 1,6 МБ). Один файл до 50 МБ, все вместе до 100 МБ.
+            config.jetty.multipartConfig.maxFileSize(50, SizeUnit.MB);
+            config.jetty.multipartConfig.maxTotalRequestSize(100, SizeUnit.MB);
         });
 
         app.get("/api/health", HealthController::health);
@@ -44,6 +52,10 @@ public class Main {
         app.get("/api/subjects", subjects::getAll);
         app.post("/api/subjects", subjects::add);
         app.delete("/api/subjects", subjects::delete);
+
+        // Сборка журнала берёт ФИО преподавателей и названия предметов из справочников
+        JournalController journal = new JournalController(new JournalGenerator(subjectRepository, teacherRepository));
+        app.post("/api/journal", journal::generate);
 
         return app;
     }
