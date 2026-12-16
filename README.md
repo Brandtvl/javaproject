@@ -72,3 +72,4 @@ src/test/java/               тесты
 
 - [docs/API.md](docs/API.md) — адреса сервера для фронтенда
 - [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md) — как коммитить и делать Pull Request
+- [docs/DEPLOY.md](docs/DEPLOY.md) — как выложить сервис на сервер (RuWeb + ISPmanager)
