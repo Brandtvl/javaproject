@@ -46,6 +46,29 @@ async function loadSubjects() {
     }
 }
 
+// Красная кнопка «Удалить», которая вызывает onDelete
+function makeDeleteButton(onDelete) {
+    const button = document.createElement('button');
+    button.className = 'btn-danger';
+    button.textContent = 'Удалить';
+    button.addEventListener('click', onDelete);
+    return button;
+}
+
+// Строка таблицы: ячейки с текстом и последняя ячейка с кнопкой
+function makeRow(texts, button) {
+    const tr = document.createElement('tr');
+    for (const text of texts) {
+        const td = document.createElement('td');
+        td.textContent = text;
+        tr.appendChild(td);
+    }
+    const td = document.createElement('td');
+    td.appendChild(button);
+    tr.appendChild(td);
+    return tr;
+}
+
 async function loadTeachers() {
     const tbody = document.getElementById('teachersTableBody');
     if (!tbody) return;
@@ -53,15 +76,10 @@ async function loadTeachers() {
     const teachers = await response.json();
     tbody.innerHTML = '';
     for (const teacher of teachers) {
-        const tr = document.createElement('tr');
-        tr.innerHTML = `
-            <td>${teacher.fio}</td>
-            <td>${teacher.subject}</td>
-            <td>
-                <button class="btn-danger" onclick="deleteTeacher('${teacher.fio}', '${teacher.subject}')">Удалить</button>
-            </td>
-        `;
-        tbody.appendChild(tr);
+        // Кнопку делаем через addEventListener, а не onclick в тексте:
+        // так ФИО с апострофом (Д'Артаньян) не ломает удаление
+        const button = makeDeleteButton(() => deleteTeacher(teacher.fio, teacher.subject));
+        tbody.appendChild(makeRow([teacher.fio, teacher.subject], button));
     }
 }
 
@@ -83,15 +101,8 @@ async function loadSubjectsTable() {
     const subjects = await response.json();
     tbody.innerHTML = '';
     for (const subject of subjects) {
-        const tr = document.createElement('tr');
-        tr.innerHTML = `
-            <td>${subject.fgosName}</td>
-            <td>${subject.otherName || '—'}</td>
-            <td>
-                <button class="btn-danger" onclick="deleteSubject('${subject.fgosName}')">Удалить</button>
-            </td>
-        `;
-        tbody.appendChild(tr);
+        const button = makeDeleteButton(() => deleteSubject(subject.fgosName));
+        tbody.appendChild(makeRow([subject.fgosName, subject.otherName || '—'], button));
     }
 }
 
