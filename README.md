@@ -22,7 +22,7 @@ mvn clean package
 java -jar target/journal.jar
 ```
 
-Проверка: открыть http://localhost:7070/api/health, должно быть `{"status":"ok"}`.
+Проверка: открыть http://localhost:8080/api/health, должно быть `{"status":"ok"}`.
 
 ## Структура
 

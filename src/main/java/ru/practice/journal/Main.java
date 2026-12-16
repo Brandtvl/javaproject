@@ -5,7 +5,7 @@ import ru.practice.journal.api.HealthController;
 
 public class Main {
 
-    public static final int PORT = 7070;
+    public static final int PORT = 8080;
 
     public static void main(String[] args) {
         Javalin app = createApp();
