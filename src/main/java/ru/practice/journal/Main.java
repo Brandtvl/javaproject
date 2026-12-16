@@ -2,7 +2,9 @@ package ru.practice.journal;
 
 import io.javalin.Javalin;
 import ru.practice.journal.api.HealthController;
+import ru.practice.journal.api.SubjectController;
 import ru.practice.journal.api.TeacherController;
+import ru.practice.journal.repository.SubjectRepository;
 import ru.practice.journal.repository.TeacherRepository;
 
 public class Main {
@@ -29,11 +31,19 @@ public class Main {
 
         app.get("/api/health", HealthController::health);
 
-        // Преподаватели: список в памяти, при старте заполнен из образца журнала
-        TeacherController teachers = new TeacherController(new TeacherRepository());
+        // Справочники в памяти: предметы и преподаватели (заполнены из образца журнала)
+        SubjectRepository subjectRepository = new SubjectRepository();
+        TeacherRepository teacherRepository = new TeacherRepository();
+
+        TeacherController teachers = new TeacherController(teacherRepository, subjectRepository);
         app.get("/api/teachers", teachers::getAll);
         app.post("/api/teachers", teachers::add);
-        app.get("/api/subjects", teachers::getSubjects);
+        app.delete("/api/teachers", teachers::delete);
+
+        SubjectController subjects = new SubjectController(subjectRepository, teacherRepository);
+        app.get("/api/subjects", subjects::getAll);
+        app.post("/api/subjects", subjects::add);
+        app.delete("/api/subjects", subjects::delete);
 
         return app;
     }

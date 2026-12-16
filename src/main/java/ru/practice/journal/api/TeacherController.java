@@ -2,26 +2,24 @@ package ru.practice.journal.api;
 
 import io.javalin.http.Context;
 import ru.practice.journal.model.Teacher;
+import ru.practice.journal.repository.SubjectRepository;
 import ru.practice.journal.repository.TeacherRepository;
 
 import java.util.Map;
 
 public class TeacherController {
 
-    private final TeacherRepository repository;
+    private final TeacherRepository teachers;
+    private final SubjectRepository subjects;
 
-    public TeacherController(TeacherRepository repository) {
-        this.repository = repository;
+    public TeacherController(TeacherRepository teachers, SubjectRepository subjects) {
+        this.teachers = teachers;
+        this.subjects = subjects;
     }
 
     // GET /api/teachers — список всех преподавателей
     public void getAll(Context ctx) {
-        ctx.json(repository.findAll());
-    }
-
-    // GET /api/subjects — список предметов для выпадающего списка
-    public void getSubjects(Context ctx) {
-        ctx.json(TeacherRepository.SUBJECTS);
+        ctx.json(teachers.findAll());
     }
 
     // POST /api/teachers — добавить преподавателя.
@@ -37,18 +35,30 @@ public class TeacherController {
             ctx.status(400).json(Map.of("error", "Введите ФИО преподавателя"));
             return;
         }
-        if (subject == null || !TeacherRepository.SUBJECTS.contains(subject)) {
+        if (subject == null || !subjects.exists(subject)) {
             ctx.status(400).json(Map.of("error", "Выберите предмет из списка"));
             return;
         }
         fio = fio.trim();
-        if (repository.exists(fio, subject)) {
+        if (teachers.exists(fio, subject)) {
             ctx.status(400).json(Map.of("error", "Такой преподаватель уже есть"));
             return;
         }
 
         Teacher saved = new Teacher(fio, subject);
-        repository.add(saved);
+        teachers.add(saved);
         ctx.status(201).json(saved); // 201 = создано
+    }
+
+    // DELETE /api/teachers?fio=...&subject=... — удалить преподавателя
+    public void delete(Context ctx) {
+        String fio = ctx.queryParam("fio");
+        String subject = ctx.queryParam("subject");
+
+        if (fio == null || subject == null || !teachers.delete(fio, subject)) {
+            ctx.status(404).json(Map.of("error", "Преподаватель не найден"));
+            return;
+        }
+        ctx.json(Map.of("status", "ok"));
     }
 }
