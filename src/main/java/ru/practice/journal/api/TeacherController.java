@@ -1,0 +1,54 @@
+package ru.practice.journal.api;
+
+import io.javalin.http.Context;
+import ru.practice.journal.model.Teacher;
+import ru.practice.journal.repository.TeacherRepository;
+
+import java.util.Map;
+
+public class TeacherController {
+
+    private final TeacherRepository repository;
+
+    public TeacherController(TeacherRepository repository) {
+        this.repository = repository;
+    }
+
+    // GET /api/teachers — список всех преподавателей
+    public void getAll(Context ctx) {
+        ctx.json(repository.findAll());
+    }
+
+    // GET /api/subjects — список предметов для выпадающего списка
+    public void getSubjects(Context ctx) {
+        ctx.json(TeacherRepository.SUBJECTS);
+    }
+
+    // POST /api/teachers — добавить преподавателя.
+    // Сайт присылает JSON: {"fio": "Иванов И.И.", "subject": "ОП.10 Численные методы"}
+    public void add(Context ctx) {
+        Teacher teacher = ctx.bodyAsClass(Teacher.class); // Jackson превращает JSON в объект
+
+        String fio = teacher.getFio();
+        String subject = teacher.getSubject();
+
+        // Проверки. Если что-то не так, отвечаем кодом 400 и текстом ошибки
+        if (fio == null || fio.isBlank()) {
+            ctx.status(400).json(Map.of("error", "Введите ФИО преподавателя"));
+            return;
+        }
+        if (subject == null || !TeacherRepository.SUBJECTS.contains(subject)) {
+            ctx.status(400).json(Map.of("error", "Выберите предмет из списка"));
+            return;
+        }
+        fio = fio.trim();
+        if (repository.exists(fio, subject)) {
+            ctx.status(400).json(Map.of("error", "Такой преподаватель уже есть"));
+            return;
+        }
+
+        Teacher saved = new Teacher(fio, subject);
+        repository.add(saved);
+        ctx.status(201).json(saved); // 201 = создано
+    }
+}
