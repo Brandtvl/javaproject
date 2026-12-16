@@ -7,11 +7,14 @@ import org.junit.jupiter.api.Test;
 import ru.practice.journal.Main;
 
 import java.net.URI;
+import java.net.URLEncoder;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class TeacherControllerTest {
@@ -42,6 +45,18 @@ class TeacherControllerTest {
         return HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.ofString());
     }
 
+    private HttpResponse<String> delete(String path) throws Exception {
+        HttpRequest request = HttpRequest.newBuilder(URI.create("http://localhost:" + app.port() + path))
+                .DELETE()
+                .build();
+        return HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.ofString());
+    }
+
+    // Русские буквы и пробелы в адресе нужно закодировать
+    private String encode(String text) {
+        return URLEncoder.encode(text, StandardCharsets.UTF_8);
+    }
+
     @Test
     void getTeachers() throws Exception {
         HttpResponse<String> response = get("/api/teachers");
@@ -54,7 +69,63 @@ class TeacherControllerTest {
     void getSubjects() throws Exception {
         HttpResponse<String> response = get("/api/subjects");
         assertEquals(200, response.statusCode());
-        assertTrue(response.body().contains("ОП.10 Численные методы"));
+        assertTrue(response.body().contains("\"fgosName\":\"ОГСЭ.05 Физическая культура\""));
+        assertTrue(response.body().contains("\"otherName\":\"Физ-ра\""));
+    }
+
+    @Test
+    void deleteTeacher() throws Exception {
+        HttpResponse<String> response = delete("/api/teachers?fio=" + encode("Юлин А.А.")
+                + "&subject=" + encode("ОП.04 Основы алгоритмизации и программирования"));
+        assertEquals(200, response.statusCode());
+        assertFalse(get("/api/teachers").body().contains("Юлин А.А."));
+    }
+
+    @Test
+    void deleteUnknownTeacherIsError() throws Exception {
+        HttpResponse<String> response = delete("/api/teachers?fio=" + encode("Нет Такого")
+                + "&subject=" + encode("ОП.10 Численные методы"));
+        assertEquals(404, response.statusCode());
+    }
+
+    @Test
+    void addSubjectThenTeacher() throws Exception {
+        HttpResponse<String> response = post("/api/subjects",
+                "{\"fgosName\": \"ОП.12 Базы данных\", \"otherName\": \"БД\"}");
+        assertEquals(201, response.statusCode());
+        assertTrue(get("/api/subjects").body().contains("ОП.12 Базы данных"));
+
+        // Новый предмет сразу можно выбрать для преподавателя
+        response = post("/api/teachers", "{\"fio\": \"Иванова А.Б.\", \"subject\": \"ОП.12 Базы данных\"}");
+        assertEquals(201, response.statusCode());
+    }
+
+    @Test
+    void emptySubjectNameIsError() throws Exception {
+        assertEquals(400, post("/api/subjects", "{\"fgosName\": \"\", \"otherName\": \"БД\"}").statusCode());
+    }
+
+    @Test
+    void duplicateSubjectIsError() throws Exception {
+        assertEquals(400, post("/api/subjects",
+                "{\"fgosName\": \"ОП.10 Численные методы\", \"otherName\": \"\"}").statusCode());
+    }
+
+    @Test
+    void deleteSubjectWithTeacherIsError() throws Exception {
+        // У Численных методов есть преподаватель, поэтому удалить нельзя
+        HttpResponse<String> response = delete("/api/subjects?fgosName=" + encode("ОП.10 Численные методы"));
+        assertEquals(400, response.statusCode());
+    }
+
+    @Test
+    void deleteSubjectWithoutTeacher() throws Exception {
+        String name = "ОП.04 Основы алгоритмизации и программирования";
+        delete("/api/teachers?fio=" + encode("Юлин А.А.") + "&subject=" + encode(name));
+
+        HttpResponse<String> response = delete("/api/subjects?fgosName=" + encode(name));
+        assertEquals(200, response.statusCode());
+        assertFalse(get("/api/subjects").body().contains(name));
     }
 
     @Test

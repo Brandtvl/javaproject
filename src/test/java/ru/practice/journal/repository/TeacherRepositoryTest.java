@@ -1,6 +1,7 @@
 package ru.practice.journal.repository;
 
 import org.junit.jupiter.api.Test;
+import ru.practice.journal.model.Subject;
 import ru.practice.journal.model.Teacher;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -14,14 +15,13 @@ class TeacherRepositoryTest {
         TeacherRepository repository = new TeacherRepository();
         // 13 предметов, у английского 2 преподавателя -> 14 записей
         assertEquals(14, repository.findAll().size());
-        assertEquals(13, TeacherRepository.SUBJECTS.size());
     }
 
     @Test
     void everySubjectHasTeacher() {
         TeacherRepository repository = new TeacherRepository();
-        for (String subject : TeacherRepository.SUBJECTS) {
-            assertFalse(repository.findFioBySubject(subject).isEmpty(), subject);
+        for (Subject subject : new SubjectRepository().findAll()) {
+            assertFalse(repository.findFioBySubject(subject.getFgosName()).isEmpty(), subject.getFgosName());
         }
     }
 
@@ -54,5 +54,15 @@ class TeacherRepositoryTest {
         assertEquals(15, repository.findAll().size());
         assertTrue(repository.exists("Иванова А.Б.", "ОП.10 Численные методы"));
         assertEquals("Калинина К.Е./Иванова А.Б.", repository.findFioBySubject("ОП.10 Численные методы"));
+    }
+
+    @Test
+    void deleteTeacher() {
+        TeacherRepository repository = new TeacherRepository();
+        assertTrue(repository.delete("Юлин А.А.", "ОП.04 Основы алгоритмизации и программирования"));
+        assertEquals(13, repository.findAll().size());
+        assertFalse(repository.hasSubject("ОП.04 Основы алгоритмизации и программирования"));
+        // второй раз удалять уже нечего
+        assertFalse(repository.delete("Юлин А.А.", "ОП.04 Основы алгоритмизации и программирования"));
     }
 }

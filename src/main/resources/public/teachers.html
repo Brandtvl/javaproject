@@ -2,17 +2,19 @@
 <html lang="ru">
 <head>
     <meta charset="UTF-8">
-    <title>Преподаватели</title>
+    <title>Преподаватели и предметы</title>
     <style>
         body { font-family: Arial, sans-serif; margin: 20px; }
-        table { border-collapse: collapse; margin-top: 20px; }
+        table { border-collapse: collapse; margin-top: 10px; }
         th, td { border: 1px solid #999; padding: 4px 8px; }
-        #message { margin-top: 10px; }
+        .message { margin-top: 10px; }
+        h2 { margin-top: 30px; }
     </style>
 </head>
 <body>
-    <h1>Добавление преподавателей</h1>
+    <h1>Преподаватели и предметы</h1>
 
+    <h2>Преподаватели</h2>
     <label>ФИО с инициалами:
         <input id="fio" placeholder="Иванова А.Б.">
     </label>
@@ -20,49 +22,92 @@
         <select id="subject"></select>
     </label>
     <button onclick="addTeacher()">Добавить</button>
-    <div id="message"></div>
+    <div id="teacherMessage" class="message"></div>
 
     <table>
         <thead>
-            <tr><th>Преподаватель</th><th>Предмет</th></tr>
+            <tr><th>Преподаватель</th><th>Предмет</th><th></th></tr>
         </thead>
         <tbody id="teachers"></tbody>
+    </table>
+
+    <h2>Предметы</h2>
+    <label>Название по ФГОС:
+        <input id="fgosName" size="40" placeholder="ОП.12 Базы данных">
+    </label>
+    <label>Другое название (как в расписании):
+        <input id="otherName" placeholder="Базы данных">
+    </label>
+    <button onclick="addSubject()">Добавить предмет</button>
+    <div id="subjectMessage" class="message"></div>
+
+    <table>
+        <thead>
+            <tr><th>Название по ФГОС</th><th>Другое название</th><th></th></tr>
+        </thead>
+        <tbody id="subjects"></tbody>
     </table>
 
     <p><a href="/">На главную</a></p>
 
     <script>
-        // Заполнить выпадающий список предметами с сервера
-        async function loadSubjects() {
-            const response = await fetch('/api/subjects');
-            const subjects = await response.json();
-            const select = document.getElementById('subject');
-            for (const subject of subjects) {
-                const option = document.createElement('option');
-                option.textContent = subject;
-                select.appendChild(option);
+        // Сделать строку таблицы: несколько ячеек с текстом и кнопка "Удалить"
+        function makeRow(texts, onDelete) {
+            const row = document.createElement('tr');
+            for (const text of texts) {
+                const cell = document.createElement('td');
+                cell.textContent = text;
+                row.appendChild(cell);
+            }
+            const buttonCell = document.createElement('td');
+            const button = document.createElement('button');
+            button.textContent = 'Удалить';
+            button.onclick = onDelete;
+            buttonCell.appendChild(button);
+            row.appendChild(buttonCell);
+            return row;
+        }
+
+        // Показать ответ сервера: успех или текст ошибки
+        async function showResult(response, messageId, okText) {
+            const message = document.getElementById(messageId);
+            if (response.ok) {
+                message.textContent = okText;
+            } else {
+                const error = await response.json();
+                message.textContent = 'Ошибка: ' + error.error;
             }
         }
 
-        // Показать таблицу преподавателей
+        // Предметы: таблица и выпадающий список
+        async function loadSubjects() {
+            const response = await fetch('/api/subjects');
+            const subjects = await response.json();
+
+            const select = document.getElementById('subject');
+            const tbody = document.getElementById('subjects');
+            select.innerHTML = '';
+            tbody.innerHTML = '';
+            for (const s of subjects) {
+                const option = document.createElement('option');
+                option.textContent = s.fgosName;
+                select.appendChild(option);
+
+                tbody.appendChild(makeRow([s.fgosName, s.otherName], () => deleteSubject(s.fgosName)));
+            }
+        }
+
+        // Таблица преподавателей
         async function loadTeachers() {
             const response = await fetch('/api/teachers');
             const teachers = await response.json();
             const tbody = document.getElementById('teachers');
             tbody.innerHTML = '';
             for (const t of teachers) {
-                const row = document.createElement('tr');
-                const fioCell = document.createElement('td');
-                fioCell.textContent = t.fio;
-                const subjectCell = document.createElement('td');
-                subjectCell.textContent = t.subject;
-                row.appendChild(fioCell);
-                row.appendChild(subjectCell);
-                tbody.appendChild(row);
+                tbody.appendChild(makeRow([t.fio, t.subject], () => deleteTeacher(t.fio, t.subject)));
             }
         }
 
-        // Отправить нового преподавателя на сервер
         async function addTeacher() {
             const teacher = {
                 fio: document.getElementById('fio').value,
@@ -73,15 +118,43 @@
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(teacher)
             });
-            const message = document.getElementById('message');
+            await showResult(response, 'teacherMessage', 'Преподаватель добавлен');
             if (response.ok) {
-                message.textContent = 'Преподаватель добавлен';
                 document.getElementById('fio').value = '';
                 loadTeachers();
-            } else {
-                const error = await response.json();
-                message.textContent = 'Ошибка: ' + error.error;
             }
+        }
+
+        async function deleteTeacher(fio, subject) {
+            // encodeURIComponent нужен, чтобы русские буквы и пробелы правильно ушли в адресе
+            const url = '/api/teachers?fio=' + encodeURIComponent(fio) + '&subject=' + encodeURIComponent(subject);
+            const response = await fetch(url, { method: 'DELETE' });
+            await showResult(response, 'teacherMessage', 'Преподаватель удалён');
+            loadTeachers();
+        }
+
+        async function addSubject() {
+            const subject = {
+                fgosName: document.getElementById('fgosName').value,
+                otherName: document.getElementById('otherName').value
+            };
+            const response = await fetch('/api/subjects', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(subject)
+            });
+            await showResult(response, 'subjectMessage', 'Предмет добавлен');
+            if (response.ok) {
+                document.getElementById('fgosName').value = '';
+                document.getElementById('otherName').value = '';
+                loadSubjects();
+            }
+        }
+
+        async function deleteSubject(fgosName) {
+            const response = await fetch('/api/subjects?fgosName=' + encodeURIComponent(fgosName), { method: 'DELETE' });
+            await showResult(response, 'subjectMessage', 'Предмет удалён');
+            loadSubjects();
         }
 
         loadSubjects();
