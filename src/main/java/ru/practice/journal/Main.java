@@ -2,6 +2,8 @@ package ru.practice.journal;
 
 import io.javalin.Javalin;
 import ru.practice.journal.api.HealthController;
+import ru.practice.journal.api.TeacherController;
+import ru.practice.journal.repository.TeacherRepository;
 
 public class Main {
 
@@ -26,6 +28,12 @@ public class Main {
         });
 
         app.get("/api/health", HealthController::health);
+
+        // Преподаватели: список в памяти, при старте заполнен из образца журнала
+        TeacherController teachers = new TeacherController(new TeacherRepository());
+        app.get("/api/teachers", teachers::getAll);
+        app.post("/api/teachers", teachers::add);
+        app.get("/api/subjects", teachers::getSubjects);
 
         return app;
     }
