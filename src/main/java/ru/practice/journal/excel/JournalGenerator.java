@@ -62,16 +62,33 @@ public class JournalGenerator {
 
     // Главный метод: принимает 4 файла, возвращает готовый xlsx в виде байтов
     // (байты можно сохранить в файл или отдать в ответе API).
-    public byte[] generate(InputStream contingent, InputStream thematicPlan,
-                           InputStream schedule, InputStream academicPerformance,
-                           String group) throws IOException {
+    public byte[] generate(
+            InputStream contingent,
+            InputStream thematicPlan,
+            InputStream schedule,
+            InputStream academicPerformance,
+            String group
+    ) throws IOException {
+        return generateWithWarnings(
+                contingent, thematicPlan, schedule, academicPerformance, group
+        ).getXlsx();
+    }
+
+    public JournalGenerationResult generateWithWarnings(
+            InputStream contingent,
+            InputStream thematicPlan,
+            InputStream schedule,
+            InputStream academicPerformance,
+            String group
+    ) throws IOException {
         // 1. Читаем все 4 файла готовыми парсерами
         List<Student> students = new ContingentParser().parse(contingent, group);
         if (students.isEmpty()) {
             // Скорее всего группу ввели с ошибкой
             throw new JournalException("В файле контингента нет студентов группы " + group);
         }
-        Map<String, List<Topic>> plans = new ThematicPlanParser(subjects).parse(thematicPlan);
+        ThematicPlanParser thematicParser = new ThematicPlanParser(subjects);
+        Map<String, List<Topic>> plans = thematicParser.parse(thematicPlan);
         List<SubjectSchedule> schedules = new FgosScheduleParser(subjects).parse(schedule);
         AcademicPerformance performance = new AcademicPerformanceParser().parse(academicPerformance, group);
 
@@ -118,7 +135,10 @@ public class JournalGenerator {
             // 3. Превращаем книгу в байты
             ByteArrayOutputStream out = new ByteArrayOutputStream();
             workbook.write(out);
-            return out.toByteArray();
+            return new JournalGenerationResult(
+                    out.toByteArray(),
+                    thematicParser.getUnmatchedSubjects()
+            );
         }
     }
 

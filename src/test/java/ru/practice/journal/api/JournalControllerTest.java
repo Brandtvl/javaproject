@@ -3,6 +3,7 @@ package ru.practice.journal.api;
 import io.javalin.Javalin;
 import org.apache.poi.ss.usermodel.Workbook;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
+import org.apache.poi.xwpf.usermodel.XWPFDocument;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -16,6 +17,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.util.Base64;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -87,6 +89,19 @@ class JournalControllerTest {
         }
     }
 
+    private static byte[] unknownSubjectDocx() throws Exception {
+        try (XWPFDocument doc = new XWPFDocument();
+             ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+
+            doc.createParagraph().createRun().setText(
+                    "Тематический план и содержание учебной дисциплины Несуществующий предмет"
+            );
+
+            doc.write(out);
+            return out.toByteArray();
+        }
+    }
+
     private HttpResponse<byte[]> post(Form form) throws Exception {
         HttpRequest request = HttpRequest.newBuilder(URI.create("http://localhost:" + app.port() + "/api/journal"))
                 .header("Content-Type", "multipart/form-data; boundary=" + BOUNDARY)
@@ -109,6 +124,9 @@ class JournalControllerTest {
                 .text("group", GROUP));
 
         assertEquals(200, response.statusCode());
+        assertTrue(response.headers()
+                .firstValue("X-Subject-Warnings")
+                .isEmpty());
         assertEquals("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                 response.headers().firstValue("Content-Type").orElse(""));
 
@@ -174,5 +192,27 @@ class JournalControllerTest {
 
         assertEquals(400, response.statusCode());
         assertTrue(text(response).contains("Не удалось прочитать файлы"));
+    }
+    @Test
+    void warnsAboutUnknownSubject() throws Exception {
+        HttpResponse<byte[]> response = post(new Form()
+                .file("contingent", "contingent.docx")
+                .fileContent("thematicPlan", unknownSubjectDocx())
+                .file("fgos", "fgos_schedule.xlsx")
+                .file("academicPerformance", "academic_performance.xlsx")
+                .text("group", GROUP));
+
+        assertEquals(200, response.statusCode());
+
+        String encodedWarnings = response.headers()
+                .firstValue("X-Subject-Warnings")
+                .orElseThrow();
+
+        String warnings = new String(
+                Base64.getDecoder().decode(encodedWarnings),
+                StandardCharsets.UTF_8
+        );
+
+        assertTrue(warnings.contains("Несуществующий предмет"));
     }
 }
