@@ -1,6 +1,347 @@
 package ru.practice.journal.excel;
 
-// Сборка итогового журнала в Excel.
-// TODO: сделать на следующих шагах.
+import org.apache.poi.ss.usermodel.BorderStyle;
+import org.apache.poi.ss.usermodel.Cell;
+import org.apache.poi.ss.usermodel.CellStyle;
+import org.apache.poi.ss.usermodel.FillPatternType;
+import org.apache.poi.ss.usermodel.Font;
+import org.apache.poi.ss.usermodel.HorizontalAlignment;
+import org.apache.poi.ss.usermodel.IndexedColors;
+import org.apache.poi.ss.usermodel.Row;
+import org.apache.poi.ss.usermodel.Sheet;
+import org.apache.poi.ss.usermodel.VerticalAlignment;
+import org.apache.poi.ss.usermodel.Workbook;
+import org.apache.poi.ss.util.CellRangeAddress;
+import org.apache.poi.ss.util.WorkbookUtil;
+import org.apache.poi.xssf.usermodel.XSSFWorkbook;
+import ru.practice.journal.model.AcademicPerformance;
+import ru.practice.journal.model.Student;
+import ru.practice.journal.model.SubjectSchedule;
+import ru.practice.journal.model.Topic;
+import ru.practice.journal.parser.AcademicPerformanceParser;
+import ru.practice.journal.parser.ContingentParser;
+import ru.practice.journal.parser.FgosScheduleParser;
+import ru.practice.journal.parser.ThematicPlanParser;
+import ru.practice.journal.repository.SubjectRepository;
+import ru.practice.journal.repository.TeacherRepository;
+
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+
+// Сборка журнала группы в Excel (один файл на курс).
+//
+// На каждый предмет два листа:
+//   "Ж <предмет>" — журнал посещаемости: студенты × даты занятий, экзамен и итоговая оценка;
+//   "<предмет>"   — учёт учебных занятий: дата, тема, часы.
+//
+// Как пользоваться:
+//   byte[] xlsx = new JournalGenerator(subjects, teachers)
+//           .generate(contingent, thematicPlan, schedule, academicPerformance, "2Р1-НН-9.24");
 public class JournalGenerator {
+
+    private static final DateTimeFormatter DATE_FORMAT = DateTimeFormatter.ofPattern("dd.MM.yyyy");
+
+    // Номера столбцов листа посещаемости (A = 0)
+    private static final int NUMBER_COLUMN = 1;    // B: № п/п
+    private static final int FIO_COLUMN = 2;       // C: ФИО
+    private static final int FIRST_DATE_COLUMN = 3; // D: первая дата
+
+    private final SubjectRepository subjects;
+    private final TeacherRepository teachers;
+
+    public JournalGenerator(SubjectRepository subjects, TeacherRepository teachers) {
+        this.subjects = subjects;
+        this.teachers = teachers;
+    }
+
+    // Главный метод: принимает 4 файла, возвращает готовый xlsx в виде байтов
+    // (байты можно сохранить в файл или отдать в ответе API).
+    public byte[] generate(InputStream contingent, InputStream thematicPlan,
+                           InputStream schedule, InputStream academicPerformance,
+                           String group) throws IOException {
+        // 1. Читаем все 4 файла готовыми парсерами
+        List<Student> students = new ContingentParser().parse(contingent, group);
+        Map<String, List<Topic>> plans = new ThematicPlanParser(subjects).parse(thematicPlan);
+        List<SubjectSchedule> schedules = new FgosScheduleParser().parse(schedule);
+        AcademicPerformance performance = new AcademicPerformanceParser().parse(academicPerformance, group);
+
+        // 2. Собираем книгу: по два листа на каждый предмет
+        try (Workbook workbook = new XSSFWorkbook()) {
+            Styles styles = new Styles(workbook);
+
+            // Предметы идут в порядке учебного плана (как в образце журнала).
+            // Предмет без дат в расписании пропускаем: журнал по нему вести нечем.
+            for (SubjectSchedule subjectSchedule : schedules) {
+                String subject = subjectSchedule.getSubject(); // название по ФГОС
+                if (subjectSchedule.getDates().isEmpty()) {
+                    continue;
+                }
+
+                List<LocalDate> dates = subjectSchedule.getDates();
+                List<Topic> topics = plans.getOrDefault(subject, new ArrayList<>());
+                List<String> lessons = ThematicPlanParser.toLessons(topics, dates.size());
+
+                // ФИО с инициалами из справочника; если там нет — фамилия из расписания
+                String teacher = teachers.findFioBySubject(subject);
+                if (teacher == null) {
+                    teacher = subjectSchedule.getTeacher();
+                }
+
+                Sheet attendance = workbook.createSheet(sheetName(workbook, "Ж " + subject));
+                fillAttendance(attendance, styles, subject, performance.getGroup(), teacher,
+                        dates, students, performance);
+
+                Sheet lessonsSheet = workbook.createSheet(sheetName(workbook, subject));
+                fillLessons(lessonsSheet, styles, subject, performance.getGroup(), teacher, dates, lessons);
+            }
+
+            // 3. Превращаем книгу в байты
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            workbook.write(out);
+            return out.toByteArray();
+        }
+    }
+
+    // Лист "Журнал посещаемости"
+    private void fillAttendance(Sheet sheet, Styles styles, String subject, String group, String teacher,
+                                List<LocalDate> dates, List<Student> students, AcademicPerformance performance) {
+        int examColumn = FIRST_DATE_COLUMN + dates.size(); // после всех дат
+        int finalColumn = examColumn + 1;
+
+        // Шапка
+        setText(sheet, 1, NUMBER_COLUMN, "ЖУРНАЛ УЧЕТА ПОСЕЩАЕМОСТИ И УЧЕБНЫХ ЗАНЯТИЙ", styles.title);
+        setText(sheet, 3, FIO_COLUMN, "Группа", styles.bold);
+        setText(sheet, 3, FIRST_DATE_COLUMN, group, null);
+        setText(sheet, 4, FIO_COLUMN, "Наименование программы", styles.bold);
+        setText(sheet, 4, FIRST_DATE_COLUMN, subject, null);
+        setText(sheet, 6, FIO_COLUMN, "Преподаватель", styles.bold);
+        setText(sheet, 6, FIRST_DATE_COLUMN, teacher, null);
+
+        // Заголовок таблицы: строка 9 — "Дата проведения занятия", строка 10 — сами даты
+        for (int i = 0; i < dates.size(); i++) {
+            cell(sheet, 8, FIRST_DATE_COLUMN + i).setCellStyle(styles.header); // рамка над всеми датами
+        }
+        setText(sheet, 8, FIRST_DATE_COLUMN, "Дата проведения занятия", styles.header);
+        if (dates.size() > 1) {
+            sheet.addMergedRegion(new CellRangeAddress(8, 8, FIRST_DATE_COLUMN, examColumn - 1));
+        }
+        setText(sheet, 9, NUMBER_COLUMN, "№ п/п", styles.header);
+        setText(sheet, 9, FIO_COLUMN, "Фамилия Имя Отчество\n(полностью)", styles.header);
+        for (int i = 0; i < dates.size(); i++) {
+            Cell cell = cell(sheet, 9, FIRST_DATE_COLUMN + i);
+            cell.setCellValue(dates.get(i));
+            cell.setCellStyle(styles.date);
+        }
+        setText(sheet, 9, examColumn, "Экзамен", styles.header);
+        setText(sheet, 9, finalColumn, "Итоговая оценка", styles.header);
+        sheet.getRow(9).setHeightInPoints(75); // даты повёрнуты, нужна высокая строка
+
+        // Строки студентов
+        int rowNumber = 10;
+        for (int s = 0; s < students.size(); s++) {
+            Student student = students.get(s);
+
+            Cell number = cell(sheet, rowNumber, NUMBER_COLUMN);
+            number.setCellValue(s + 1);
+            number.setCellStyle(styles.cell);
+
+            setText(sheet, rowNumber, FIO_COLUMN, fioWithOrder(student), styles.cell);
+
+            // Текущие оценки не ставим (их ставит преподаватель), клетки пустые.
+            // Начиная с даты приказа клетки серые.
+            for (int i = 0; i < dates.size(); i++) {
+                boolean afterOrder = student.hasOrder() && student.getOrderDate() != null
+                        && !dates.get(i).isBefore(student.getOrderDate());
+                cell(sheet, rowNumber, FIRST_DATE_COLUMN + i).setCellStyle(afterOrder ? styles.gray : styles.cell);
+            }
+
+            // Итоговая = оценка за экзамен из academic_performance
+            Integer grade = performance.getExamGrade(student.getFio(), subject);
+            Cell exam = cell(sheet, rowNumber, examColumn);
+            Cell total = cell(sheet, rowNumber, finalColumn);
+            exam.setCellStyle(styles.cell);
+            total.setCellStyle(styles.cell);
+            if (grade != null) {
+                exam.setCellValue(grade);
+                total.setCellValue(grade);
+            }
+
+            rowNumber++;
+        }
+
+        setText(sheet, rowNumber + 2, FIO_COLUMN, "Подпись педагога", null);
+
+        // Ширина столбцов (в 1/256 символа)
+        sheet.setColumnWidth(0, 3 * 256);
+        sheet.setColumnWidth(NUMBER_COLUMN, 6 * 256);
+        sheet.setColumnWidth(FIO_COLUMN, 45 * 256);
+        for (int i = 0; i < dates.size(); i++) {
+            sheet.setColumnWidth(FIRST_DATE_COLUMN + i, 4 * 256);
+        }
+        sheet.setColumnWidth(examColumn, 11 * 256);
+        sheet.setColumnWidth(finalColumn, 11 * 256);
+    }
+
+    // Лист "Учёт учебных занятий"
+    private void fillLessons(Sheet sheet, Styles styles, String subject, String group, String teacher,
+                             List<LocalDate> dates, List<String> lessons) {
+        setText(sheet, 1, 2, "УЧЕТ УЧЕБНЫХ ЗАНЯТИЙ", styles.title);
+        setText(sheet, 3, 1, "Дисциплина", styles.bold);
+        setText(sheet, 3, 2, subject, null);
+        setText(sheet, 4, 1, "Группа", styles.bold);
+        setText(sheet, 4, 2, group, null);
+        setText(sheet, 5, 1, "Преподаватель", styles.bold);
+        setText(sheet, 5, 2, teacher, null);
+
+        setText(sheet, 7, 1, "Дата проведения занятия", styles.header);
+        setText(sheet, 7, 2, "Наименование темы занятия", styles.header);
+        setText(sheet, 7, 3, "Кол-во учебных часов", styles.header);
+
+        // Одна строка = одно занятие (2 часа)
+        int rowNumber = 8;
+        for (int i = 0; i < dates.size(); i++) {
+            Cell date = cell(sheet, rowNumber, 1);
+            date.setCellValue(dates.get(i));
+            date.setCellStyle(styles.dateFlat);
+
+            setText(sheet, rowNumber, 2, lessons.get(i), styles.cell);
+
+            Cell hours = cell(sheet, rowNumber, 3);
+            hours.setCellValue(2);
+            hours.setCellStyle(styles.cell);
+            rowNumber++;
+        }
+
+        // Итого часов — формулой, как в образце (Excel посчитает сам)
+        setText(sheet, rowNumber, 2, "Всего кол-во часов:", styles.bold);
+        Cell sum = cell(sheet, rowNumber, 3);
+        sum.setCellFormula("SUM(D9:D" + rowNumber + ")");
+        sum.setCellStyle(styles.bold);
+
+        setText(sheet, rowNumber + 3, 1, "Подпись педагога", null);
+        setText(sheet, rowNumber + 3, 3, teacher, null);
+
+        sheet.setColumnWidth(1, 16 * 256);
+        sheet.setColumnWidth(2, 60 * 256);
+        sheet.setColumnWidth(3, 11 * 256);
+    }
+
+    // "Верещагин Пантелеймон Прокофьевич" + приказ, если он есть:
+    // "Верещагин Пантелеймон Прокофьевич (перевод № 202604/01/2-ФНН от 01.04.2026)"
+    static String fioWithOrder(Student student) {
+        if (!student.hasOrder()) {
+            return student.getFio();
+        }
+        String text = student.getFio() + " (" + student.getOrderType();
+        if (student.getOrderNumber() != null) {
+            text += " № " + student.getOrderNumber();
+        }
+        if (student.getOrderDate() != null) {
+            text += " от " + student.getOrderDate().format(DATE_FORMAT);
+        }
+        return text + ")";
+    }
+
+    // Имя листа в Excel: не длиннее 31 символа и без символов \ / ? * [ ] :
+    // WorkbookUtil.createSafeSheetName заменяет плохие символы и обрезает до 31.
+    // Если такое имя уже занято, обрезаем ещё и добавляем номер: "... 2".
+    static String sheetName(Workbook workbook, String name) {
+        String safe = WorkbookUtil.createSafeSheetName(name);
+        int n = 2;
+        while (workbook.getSheet(safe) != null) {
+            String suffix = " " + n;
+            safe = WorkbookUtil.createSafeSheetName(name).substring(0, 31 - suffix.length()).trim() + suffix;
+            n++;
+        }
+        return safe;
+    }
+
+    // Клетка по номеру строки и столбца (создаёт строку и клетку, если их ещё нет)
+    private static Cell cell(Sheet sheet, int rowNumber, int column) {
+        Row row = sheet.getRow(rowNumber);
+        if (row == null) {
+            row = sheet.createRow(rowNumber);
+        }
+        Cell cell = row.getCell(column);
+        if (cell == null) {
+            cell = row.createCell(column);
+        }
+        return cell;
+    }
+
+    private static void setText(Sheet sheet, int rowNumber, int column, String text, CellStyle style) {
+        Cell cell = cell(sheet, rowNumber, column);
+        cell.setCellValue(text);
+        if (style != null) {
+            cell.setCellStyle(style);
+        }
+    }
+
+    // Все оформления (стили) клеток. Создаём один раз на книгу:
+    // у Excel есть ограничение на число стилей в файле.
+    private static class Styles {
+        CellStyle title;    // крупный жирный заголовок
+        CellStyle bold;     // жирный текст
+        CellStyle header;   // заголовок таблицы: жирный, рамка, по центру, перенос строк
+        CellStyle cell;     // обычная клетка таблицы с рамкой
+        CellStyle gray;     // клетка после даты приказа
+        CellStyle date;     // дата в шапке журнала (повёрнута вертикально)
+        CellStyle dateFlat; // дата на листе учёта занятий
+
+        Styles(Workbook workbook) {
+            Font boldFont = workbook.createFont();
+            boldFont.setBold(true);
+
+            Font titleFont = workbook.createFont();
+            titleFont.setBold(true);
+            titleFont.setFontHeightInPoints((short) 14);
+
+            title = workbook.createCellStyle();
+            title.setFont(titleFont);
+
+            bold = workbook.createCellStyle();
+            bold.setFont(boldFont);
+
+            cell = workbook.createCellStyle();
+            addBorders(cell);
+            cell.setWrapText(true);
+            cell.setVerticalAlignment(VerticalAlignment.CENTER);
+
+            header = workbook.createCellStyle();
+            header.cloneStyleFrom(cell);
+            header.setFont(boldFont);
+            header.setAlignment(HorizontalAlignment.CENTER);
+
+            gray = workbook.createCellStyle();
+            gray.cloneStyleFrom(cell);
+            gray.setFillForegroundColor(IndexedColors.GREY_25_PERCENT.getIndex());
+            gray.setFillPattern(FillPatternType.SOLID_FOREGROUND);
+
+            short dateFormat = workbook.createDataFormat().getFormat("dd.mm.yyyy");
+
+            date = workbook.createCellStyle();
+            date.cloneStyleFrom(cell);
+            date.setDataFormat(dateFormat);
+            date.setRotation((short) 90);
+            date.setAlignment(HorizontalAlignment.CENTER);
+
+            dateFlat = workbook.createCellStyle();
+            dateFlat.cloneStyleFrom(cell);
+            dateFlat.setDataFormat(dateFormat);
+            dateFlat.setAlignment(HorizontalAlignment.CENTER);
+        }
+
+        private static void addBorders(CellStyle style) {
+            style.setBorderTop(BorderStyle.THIN);
+            style.setBorderBottom(BorderStyle.THIN);
+            style.setBorderLeft(BorderStyle.THIN);
+            style.setBorderRight(BorderStyle.THIN);
+        }
+    }
 }
