@@ -175,8 +175,15 @@ public class JournalGenerator {
                 cell(sheet, rowNumber, FIRST_DATE_COLUMN + i).setCellStyle(afterOrder ? styles.gray : styles.cell);
             }
 
-            // Итоговая = оценка за экзамен из academic_performance
+            // Итоговая = оценка за экзамен из academic_performance.
+            // Если студент ушёл до экзамена (приказ раньше последнего занятия), оставляем пусто.
             Integer grade = performance.getExamGrade(student.getFio(), subject);
+            LocalDate lastDate = dates.get(dates.size() - 1);
+            boolean leftBeforeExam = student.hasOrder() && student.getOrderDate() != null
+                    && !student.getOrderDate().isAfter(lastDate);
+            if (leftBeforeExam) {
+                grade = null;
+            }
             Cell exam = cell(sheet, rowNumber, examColumn);
             Cell total = cell(sheet, rowNumber, finalColumn);
             exam.setCellStyle(styles.cell);
