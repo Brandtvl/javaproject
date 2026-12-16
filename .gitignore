@@ -14,3 +14,6 @@ Thumbs.db
 
 # Логи
 *.log
+
+# мусорная сборка 
+dependency-reduced-pom.xml
