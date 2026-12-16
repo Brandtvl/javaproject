@@ -1,0 +1,25 @@
+# Служба systemd для сервиса журнала.
+# Куда положить на сервере: /etc/systemd/system/journal.service
+# Подробно: docs/DEPLOY.md
+
+[Unit]
+Description=Journal service (генерация журнала группы)
+After=network.target
+
+[Service]
+# Под каким пользователем работает сервис (создаём его в DEPLOY.md, шаг 4)
+User=journal
+WorkingDirectory=/opt/journal
+
+# Порт сервиса. 8080 на серверах с ISPmanager часто занят Apache, поэтому 8765
+Environment=PORT=8765
+
+# Команда запуска. -Xmx512m: не больше 512 МБ памяти для Java
+ExecStart=/usr/bin/java -Xmx512m -jar /opt/journal/journal.jar
+
+# Если сервис упал, через 5 секунд запустить заново
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
