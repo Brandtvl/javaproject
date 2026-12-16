@@ -1,5 +1,7 @@
 package ru.practice.journal;
 
+import ru.practice.journal.api.GroupController;
+import ru.practice.journal.parser.AcademicPerformanceParser;
 import io.javalin.Javalin;
 import io.javalin.config.SizeUnit;
 import ru.practice.journal.api.HealthController;
@@ -38,6 +40,10 @@ public class Main {
         });
 
         app.get("/api/health", HealthController::health);
+
+        // Список групп из файла успеваемости
+        GroupController groups = new GroupController(new AcademicPerformanceParser());
+        app.post("/api/groups", groups::getAll);
 
         // Справочники в памяти: предметы и преподаватели (заполнены из образца журнала)
         SubjectRepository subjectRepository = new SubjectRepository();
