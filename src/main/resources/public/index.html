@@ -2,57 +2,119 @@
 <html lang="ru">
 <head>
     <meta charset="UTF-8">
-    <title>Журнал группы</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Журнал группы | IT Hub</title>
+    <link rel="stylesheet" href="style.css">
 </head>
 <body>
-    <h1>Генерация журнала</h1>
-    <p><a href="/teachers.html">Преподаватели и предметы</a></p>
+    <header>
+        <h1>📓 Журнал группы</h1>
+        <nav>
+            <a href="index.html">Журнал</a>
+            <a href="teachers.html">Предметы и преподаватели</a>
+        </nav>
+        <span id="healthStatus" class="status-badge status-wip">Проверка...</span>
+    </header>
 
-    <!-- Простая форма для проверки POST /api/journal. Красивую страницу делает фронт. -->
-    <form id="journalForm">
-        <p>Контингент (.docx): <input type="file" name="contingent" accept=".docx"></p>
-        <p>Тематические планы (.docx): <input type="file" name="thematicPlan" accept=".docx"></p>
-        <p>Расписание ФГОС (.xlsx): <input type="file" name="fgos" accept=".xlsx"></p>
-        <p>Успеваемость LXP (.xlsx): <input type="file" name="academicPerformance" accept=".xlsx"></p>
-        <p>Группа: <input type="text" name="group" value="2Р1-НН-9.24"></p>
-        <button type="submit" id="button">Скачать журнал</button>
-    </form>
-    <p id="message"></p>
+    <div class="container">
+        <div class="card">
+            <h2>Собрать журнал</h2>
+            <form id="journalForm">
+                <div>
+                    <label>Контингент (.docx):</label>
+                    <input type="file" name="contingent" accept=".docx" required>
+                </div>
+                <div>
+                    <label>Тематические планы (.docx):</label>
+                    <input type="file" name="thematicPlan" accept=".docx" required>
+                </div>
+                <div>
+                    <label>Расписание ФГОС (.xlsx):</label>
+                    <input type="file" name="fgos" accept=".xlsx" required>
+                </div>
+                <div>
+                    <label>Успеваемость LXP (.xlsx):</label>
+                    <input type="file" name="academicPerformance" accept=".xlsx" required>
+                </div>
+                <div>
+                    <label>Группа:</label>
+                    <input type="text" name="group" placeholder="Например: 2Р1-НН-9.24" required>
+                </div>
+                <button type="submit" id="journalBtn">Сформировать журнал</button>
+                <p id="journalMessage" class="message"></p>
+            </form>
+        </div>
 
+        <div class="card">
+            <h2>Список групп 🚧</h2>
+            <p style="color: var(--text-light); margin-bottom: 10px;">Загрузите файл успеваемости LXP, чтобы получить список групп (адрес /api/groups в разработке).</p>
+            <form id="groupsForm">
+                <div>
+                    <label>Успеваемость LXP (.xlsx):</label>
+                    <input type="file" id="academicPerformanceGroups" accept=".xlsx">
+                </div>
+                <button type="submit" id="groupsBtn" disabled>Загрузить группы (скоро)</button>
+                <p id="groupsMessage" class="message"></p>
+            </form>
+        </div>
+    </div>
+
+    <script src="script.js"></script>
     <script>
         document.getElementById('journalForm').addEventListener('submit', async (event) => {
-            event.preventDefault(); // чтобы страница не перезагрузилась
-
-            const message = document.getElementById('message');
-            const button = document.getElementById('button');
+            event.preventDefault();
+            const message = document.getElementById('journalMessage');
+            const btn = document.getElementById('journalBtn');
             message.textContent = 'Собираем журнал...';
-            button.disabled = true;
+            message.className = 'message';
+            btn.disabled = true;
 
-            try {
-                // FormData сам соберёт все поля формы по их name
-                const formData = new FormData(event.target);
-                const response = await fetch('/api/journal', { method: 'POST', body: formData });
-
-                if (!response.ok) {
-                    // Сервер прислал JSON {"error": "..."}
-                    const data = await response.json();
-                    message.textContent = data.error || ('Ошибка ' + response.status);
-                    return;
-                }
-
-                // Ответ — файл. Делаем ссылку на него и «нажимаем» её
-                const blob = await response.blob();
-                const link = document.createElement('a');
-                link.href = URL.createObjectURL(blob);
-                link.download = 'Журнал ' + formData.get('group') + '.xlsx';
-                link.click();
-                URL.revokeObjectURL(link.href);
-                message.textContent = 'Готово, файл скачан';
-            } catch (e) {
-                message.textContent = 'Ошибка сервера';
-            } finally {
-                button.disabled = false;
+            const formData = new FormData(event.target);
+            const response = await fetch('/api/journal', { method: 'POST', body: formData });
+            const error = await getError(response);
+            if (error) {
+                message.textContent = error;
+                message.className = 'message error';
+                btn.disabled = false;
+                return;
             }
+
+            const blob = await response.blob();
+            const link = document.createElement('a');
+            link.href = URL.createObjectURL(blob);
+            link.download = 'Журнал ' + formData.get('group') + '.xlsx';
+            link.click();
+            URL.revokeObjectURL(link.href);
+
+            message.textContent = 'Готово, файл скачан!';
+            message.className = 'message success';
+            btn.disabled = false;
+        });
+
+        document.getElementById('groupsForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const message = document.getElementById('groupsMessage');
+            const fileInput = document.getElementById('academicPerformanceGroups');
+            if (!fileInput.files.length) {
+                message.textContent = 'Выберите файл';
+                message.className = 'message error';
+                return;
+            }
+            const formData = new FormData();
+            formData.append('academicPerformance', fileInput.files[0]);
+
+            message.textContent = 'Загружаем список групп...';
+            message.className = 'message';
+            const response = await fetch('/api/groups', { method: 'POST', body: formData });
+            const error = await getError(response);
+            if (error) {
+                message.textContent = error;
+                message.className = 'message error';
+                return;
+            }
+            const groups = await response.json();
+            message.textContent = 'Группы: ' + groups.join(', ');
+            message.className = 'message success';
         });
     </script>
 </body>
