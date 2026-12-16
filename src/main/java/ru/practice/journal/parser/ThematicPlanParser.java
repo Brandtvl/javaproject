@@ -228,9 +228,10 @@ public class ThematicPlanParser {
         return name.matches(".*[А-Яа-яA-Za-z].*") && !name.startsWith("Наименование");
     }
 
-    // Переносы строк и двойные пробелы -> один пробел
+    // Переносы строк, двойные и неразрывные пробелы -> один пробел
+    // (\\s в Java не видит неразрывный пробел \u00A0, поэтому меняем его отдельно)
     private static String clean(String text) {
-        return text.replaceAll("\\s+", " ").trim();
+        return text.replace('\u00A0', ' ').replaceAll("\\s+", " ").trim();
     }
 
     // "Тема 4.Перцептивная" -> "Тема 4. Перцептивная"
