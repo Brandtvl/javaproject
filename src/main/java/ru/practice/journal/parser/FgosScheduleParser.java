@@ -7,7 +7,6 @@ import org.apache.poi.ss.usermodel.DateUtil;
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.ss.usermodel.Workbook;
-import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import ru.practice.journal.model.SubjectSchedule;
 import ru.practice.journal.repository.SubjectRepository;
 
@@ -32,6 +31,8 @@ import java.util.List;
 // который Валентина может поправить на странице teachers.html.
 public class FgosScheduleParser {
 
+    private static final String FILE_NAME = "расписания ФГОС"; // для текста ошибок
+    private static final String PLAN_SHEET = "Уч планы";
     private static final String SCHEDULE_SHEET = "Расписание общее";
 
     // Лист "Уч планы"
@@ -56,9 +57,9 @@ public class FgosScheduleParser {
     public List<SubjectSchedule> parse(InputStream in) throws IOException {
         List<SubjectSchedule> subjects = new ArrayList<>();
 
-        try (Workbook workbook = new XSSFWorkbook(in)) {
+        try (Workbook workbook = OfficeFiles.openExcel(in, FILE_NAME)) {
             // 1. Предметы и часы
-            for (Row row : workbook.getSheetAt(0)) {
+            for (Row row : OfficeFiles.sheet(workbook, PLAN_SHEET, FILE_NAME)) {
                 // Строка предмета: в B число часов.
                 // Заголовок "2ВР и 2РИ (2 курс на базе 9) | 22 | часы" тоже с числом,
                 // его узнаём по слову "часы" в C.
@@ -70,7 +71,7 @@ public class FgosScheduleParser {
             }
 
             // 2. Даты занятий и преподаватели
-            Sheet schedule = workbook.getSheet(SCHEDULE_SHEET);
+            Sheet schedule = OfficeFiles.sheet(workbook, SCHEDULE_SHEET, FILE_NAME);
             for (Row row : schedule) {
                 Cell dateCell = row.getCell(DATE);
                 if (!isNumber(row, DATE) || !DateUtil.isCellDateFormatted(dateCell)) {
