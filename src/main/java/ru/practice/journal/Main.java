@@ -5,12 +5,17 @@ import ru.practice.journal.api.HealthController;
 
 public class Main {
 
-    public static final int PORT = 8080;
-
     public static void main(String[] args) {
+        // Порт берём из переменной окружения PORT, если её нет, то 8080
+        int port = 8080;
+        String envPort = System.getenv("PORT");
+        if (envPort != null && !envPort.isBlank()) {
+            port = Integer.parseInt(envPort.trim());
+        }
+
         Javalin app = createApp();
-        app.start(PORT);
-        System.out.println("Сервер запущен: http://localhost:" + PORT);
+        app.start(port);
+        System.out.println("Сервер запущен: http://localhost:" + port);
     }
 
     // Отдельный метод, чтобы в тестах можно было запустить сервер на свободном порту
