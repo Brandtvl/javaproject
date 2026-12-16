@@ -67,3 +67,8 @@ src/test/java/               тесты
 - Илья: анализ требований
 - Даня, Вова: бэкенд и тесты
 - Егор: фронтенд
+
+## Документы для команды
+
+- [docs/API.md](docs/API.md) — адреса сервера для фронтенда
+- [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md) — как коммитить и делать Pull Request
