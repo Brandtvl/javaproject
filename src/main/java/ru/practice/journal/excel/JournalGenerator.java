@@ -88,8 +88,18 @@ public class JournalGenerator {
                 }
 
                 List<LocalDate> dates = subjectSchedule.getDates();
+
+                // На листе учёта занятий строк столько, сколько занятий по ФГОС (часы / 2).
+                // Если в расписании дат больше (обычно последняя — день экзамена),
+                // лишние даты остаются только в журнале посещаемости — как в образце.
+                int lessonCount = Math.min(dates.size(), subjectSchedule.getPlannedLessons());
+                if (lessonCount == 0) {
+                    lessonCount = dates.size(); // часов в плане нет — берём все даты
+                }
+                List<LocalDate> lessonDates = dates.subList(0, lessonCount);
+
                 List<Topic> topics = plans.getOrDefault(subject, new ArrayList<>());
-                List<String> lessons = ThematicPlanParser.toLessons(topics, dates.size());
+                List<String> lessons = ThematicPlanParser.toLessons(topics, lessonCount);
 
                 // ФИО с инициалами из справочника; если там нет — фамилия из расписания
                 String teacher = teachers.findFioBySubject(subject);
@@ -102,7 +112,7 @@ public class JournalGenerator {
                         dates, students, performance);
 
                 Sheet lessonsSheet = workbook.createSheet(sheetName(workbook, subject));
-                fillLessons(lessonsSheet, styles, subject, performance.getGroup(), teacher, dates, lessons);
+                fillLessons(lessonsSheet, styles, subject, performance.getGroup(), teacher, lessonDates, lessons);
             }
 
             // 3. Превращаем книгу в байты
@@ -142,7 +152,7 @@ public class JournalGenerator {
             cell.setCellValue(dates.get(i));
             cell.setCellStyle(styles.date);
         }
-        setText(sheet, 9, examColumn, "Экзамен", styles.header);
+        setText(sheet, 9, examColumn, "Экзамен / Зачет / Контрольная работа", styles.header);
         setText(sheet, 9, finalColumn, "Итоговая оценка", styles.header);
         sheet.getRow(9).setHeightInPoints(75); // даты повёрнуты, нужна высокая строка
 
@@ -165,8 +175,15 @@ public class JournalGenerator {
                 cell(sheet, rowNumber, FIRST_DATE_COLUMN + i).setCellStyle(afterOrder ? styles.gray : styles.cell);
             }
 
-            // Итоговая = оценка за экзамен из academic_performance
+            // Итоговая = оценка за экзамен из academic_performance.
+            // Если студент ушёл до экзамена (приказ раньше последнего занятия), оставляем пусто.
             Integer grade = performance.getExamGrade(student.getFio(), subject);
+            LocalDate lastDate = dates.get(dates.size() - 1);
+            boolean leftBeforeExam = student.hasOrder() && student.getOrderDate() != null
+                    && !student.getOrderDate().isAfter(lastDate);
+            if (leftBeforeExam) {
+                grade = null;
+            }
             Cell exam = cell(sheet, rowNumber, examColumn);
             Cell total = cell(sheet, rowNumber, finalColumn);
             exam.setCellStyle(styles.cell);

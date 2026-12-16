@@ -122,6 +122,17 @@ class JournalGeneratorTest {
     }
 
     @Test
+    void noFinalGradeForStudentWhoLeftBeforeExam() {
+        Sheet sheet = journal.getSheet("Ж ОГСЭ.03 Психология общения");
+        int lastColumn = sheet.getRow(9).getLastCellNum(); // столбец "Итоговая оценка"
+
+        // Прянишников — 11-й (строка 21), отчислен 21.04.2026: экзамен и итоговая пустые
+        assertTrue(cell(sheet, 21, 3).getStringCellValue().startsWith("Прянишников"));
+        assertEquals("", cell(sheet, 21, lastColumn - 1).toString());
+        assertEquals("", cell(sheet, 21, lastColumn).toString());
+    }
+
+    @Test
     void lessonsSheet() {
         Sheet sheet = journal.getSheet("ОГСЭ.03 Психология общения");
 
