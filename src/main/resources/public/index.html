@@ -8,9 +8,9 @@
 </head>
 <body>
     <header>
-        <h1>📓 Журнал группы</h1>
+        <h1>Журнал группы</h1>
         <nav>
-            <a href="index.html">Журнал</a>
+            <a href="index.html" class="active">Журнал</a>
             <a href="teachers.html">Предметы и преподаватели</a>
         </nav>
         <span id="healthStatus" class="status-badge status-wip">Проверка...</span>
@@ -21,23 +21,23 @@
             <h2>Собрать журнал</h2>
             <form id="journalForm">
                 <div>
-                    <label>Контингент (.docx):</label>
+                    <label>Контингент (.docx)</label>
                     <input type="file" name="contingent" accept=".docx" required>
                 </div>
                 <div>
-                    <label>Тематические планы (.docx):</label>
+                    <label>Тематические планы (.docx)</label>
                     <input type="file" name="thematicPlan" accept=".docx" required>
                 </div>
                 <div>
-                    <label>Расписание ФГОС (.xlsx):</label>
+                    <label>Расписание ФГОС (.xlsx)</label>
                     <input type="file" name="fgos" accept=".xlsx" required>
                 </div>
                 <div>
-                    <label>Успеваемость LXP (.xlsx):</label>
+                    <label>Успеваемость LXP (.xlsx)</label>
                     <input type="file" name="academicPerformance" accept=".xlsx" required>
                 </div>
                 <div>
-                    <label>Группа:</label>
+                    <label>Группа</label>
                     <input type="text" name="group" value="2Р1-НН-9.24" list="groupList" required>
                     <datalist id="groupList"></datalist>
                 </div>
@@ -48,10 +48,10 @@
 
         <div class="card">
             <h2>Список групп</h2>
-            <p style="color: var(--text-light); margin-bottom: 10px;">Загрузите файл успеваемости LXP, чтобы получить список групп. Потом группу можно выбрать в поле «Группа» выше.</p>
+            <p class="hint">Загрузите файл успеваемости LXP, чтобы получить список групп. Потом группу можно выбрать в поле «Группа» выше.</p>
             <form id="groupsForm">
                 <div>
-                    <label>Успеваемость LXP (.xlsx):</label>
+                    <label>Успеваемость LXP (.xlsx)</label>
                     <input type="file" id="academicPerformanceGroups" accept=".xlsx">
                 </div>
                 <button type="submit" id="groupsBtn">Загрузить группы</button>
@@ -87,7 +87,7 @@
             link.click();
             URL.revokeObjectURL(link.href);
 
-            message.textContent = 'Готово, файл скачан!';
+            message.textContent = 'Готово, файл журнала скачан.';
             message.className = 'message success';
             btn.disabled = false;
         });
@@ -127,4 +127,4 @@
         });
     </script>
 </body>
-</html>
+</html>

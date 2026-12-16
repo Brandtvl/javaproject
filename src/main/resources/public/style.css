@@ -1,15 +1,14 @@
+/* Простой «служебный» вид: системный шрифт, светлый фон,
+   один спокойный синий цвет, без теней и градиентов. */
 :root {
-    --primary: #007bff;      
-    --primary-dark: #0056b3;
-    --secondary: #00bcd4;   
-    --bg: #f4f7f9;
-    --card-bg: #ffffff;
-    --text: #333;
-    --text-light: #777;
-    --border: #ddd;
-    --danger: #dc3545;
-    --success: #28a745;
-    --shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
+    --accent: #1f4e79;       /* основной цвет: шапка, кнопки, ссылки */
+    --accent-dark: #163a5c;
+    --text: #222;
+    --text-light: #666;
+    --border: #c8ccd0;
+    --bg: #f2f3f5;
+    --danger: #b02a2a;
+    --success: #2e6b30;
 }
 
 * {
@@ -19,170 +18,179 @@
 }
 
 body {
-    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-    background-color: var(--bg);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+    font-size: 15px;
+    line-height: 1.5;
     color: var(--text);
-    line-height: 1.6;
-    padding: 20px;
+    background: var(--bg);
 }
 
+/* Шапка: полоса на всю ширину */
 header {
-    background: var(--card-bg);
-    padding: 15px 30px;
-    border-radius: 12px;
-    box-shadow: var(--shadow);
-    margin-bottom: 20px;
+    background: var(--accent);
+    color: #fff;
+    padding: 0 24px;
     display: flex;
-    justify-content: space-between;
     align-items: center;
-    border-left: 5px solid var(--primary);
+    gap: 32px;
 }
 
 header h1 {
-    font-size: 1.5rem;
-    color: var(--primary-dark);
+    font-size: 18px;
+    font-weight: 600;
+    padding: 14px 0;
+}
+
+nav {
+    display: flex;
+    flex: 1;
 }
 
 nav a {
+    color: #dce6f0;
     text-decoration: none;
-    color: var(--text);
-    margin-left: 20px;
-    font-weight: 500;
-    transition: color 0.2s;
+    padding: 14px 12px;
+    border-bottom: 3px solid transparent;
 }
 
 nav a:hover {
-    color: var(--primary);
+    color: #fff;
+}
+
+/* Ссылка на текущую страницу подчёркнута */
+nav a.active {
+    color: #fff;
+    border-bottom-color: #fff;
 }
 
 .container {
-    max-width: 1000px;
-    margin: 0 auto;
-    display: grid;
-    gap: 20px;
+    max-width: 960px;
+    margin: 24px auto;
+    padding: 0 16px;
 }
 
+/* Раздел страницы: белый блок с тонкой рамкой */
 .card {
-    background: var(--card-bg);
-    padding: 25px;
-    border-radius: 12px;
-    box-shadow: var(--shadow);
-    transition: transform 0.2s;
-}
-
-.card:hover {
-    transform: translateY(-2px);
+    background: #fff;
+    border: 1px solid var(--border);
+    padding: 20px 24px;
+    margin-bottom: 20px;
 }
 
 h2 {
-    margin-bottom: 15px;
-    color: var(--primary-dark);
-    border-bottom: 2px solid var(--secondary);
-    display: inline-block;
-    padding-bottom: 5px;
+    font-size: 17px;
+    font-weight: 600;
+    margin-bottom: 16px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--border);
+}
+
+.hint {
+    color: var(--text-light);
+    margin-bottom: 12px;
 }
 
 form {
     display: grid;
-    gap: 15px;
+    gap: 12px;
+    max-width: 560px;
 }
 
 label {
-    font-weight: 600;
-    color: var(--text);
-    margin-bottom: 5px;
     display: block;
+    margin-bottom: 4px;
 }
 
 input[type="text"],
-input[type="file"],
 select {
     width: 100%;
-    padding: 10px;
+    padding: 6px 8px;
     border: 1px solid var(--border);
-    border-radius: 8px;
-    font-size: 1rem;
-    transition: border-color 0.2s;
+    border-radius: 3px;
+    font: inherit;
+    background: #fff;
+}
+
+input[type="file"] {
+    font: inherit;
 }
 
 input:focus, select:focus {
-    outline: none;
-    border-color: var(--primary);
+    outline: 2px solid var(--accent);
+    outline-offset: -1px;
 }
 
+/* Кнопка по ширине текста, а не на всю строку */
 button {
-    background: var(--primary);
+    justify-self: start;
+    background: var(--accent);
     color: #fff;
-    border: none;
-    padding: 12px 20px;
-    border-radius: 8px;
-    font-size: 1rem;
-    font-weight: 600;
+    border: 1px solid var(--accent);
+    border-radius: 3px;
+    padding: 7px 16px;
+    font: inherit;
     cursor: pointer;
-    transition: background 0.2s;
 }
 
 button:hover {
-    background: var(--primary-dark);
+    background: var(--accent-dark);
 }
 
 button:disabled {
-    background: #ccc;
-    cursor: not-allowed;
+    background: #9aa5b1;
+    border-color: #9aa5b1;
+    cursor: default;
 }
 
+/* «Удалить» в таблицах: маленькая кнопка без заливки */
 .btn-danger {
-    background: var(--danger);
+    background: #fff;
+    color: var(--danger);
+    border-color: var(--border);
+    padding: 2px 10px;
+    font-size: 14px;
 }
 
 .btn-danger:hover {
-    background: #a71d2a;
+    background: #fbeaea;
 }
 
 table {
     width: 100%;
     border-collapse: collapse;
-    margin-top: 10px;
+    margin-top: 20px;
 }
 
 th, td {
-    padding: 12px;
+    border: 1px solid var(--border);
+    padding: 6px 10px;
     text-align: left;
-    border-bottom: 1px solid var(--border);
+    vertical-align: top;
 }
 
 th {
-    background-color: #f8f9fa;
-    color: var(--primary-dark);
+    background: #e9ecef;
     font-weight: 600;
 }
 
-.message {
-    margin-top: 15px;
-    padding: 10px;
-    border-radius: 8px;
-    font-weight: 500;
+/* Сообщение под формой: просто цветной текст */
+.message:empty {
+    display: none;
 }
 
 .message.success {
-    background: #d4edda;
     color: var(--success);
-    border: 1px solid #c3e6cb;
 }
 
 .message.error {
-    background: #f8d7da;
     color: var(--danger);
-    border: 1px solid #f5c6cb;
 }
 
+/* Состояние сервера в шапке справа */
 .status-badge {
-    display: inline-block;
-    padding: 5px 10px;
-    border-radius: 20px;
-    font-size: 0.8rem;
-    font-weight: bold;
+    font-size: 13px;
+    color: #dce6f0;
 }
 
-.status-ok { background: #d4edda; color: var(--success); }
-.status-wip { background: #fff3cd; color: #856404; }
+.status-ok { color: #cfe8cf; }
+.status-wip { color: #ffd2a8; }
