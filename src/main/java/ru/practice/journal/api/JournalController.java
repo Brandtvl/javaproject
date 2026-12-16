@@ -5,6 +5,7 @@ import io.javalin.http.UploadedFile;
 import ru.practice.journal.excel.JournalException;
 import ru.practice.journal.excel.JournalGenerator;
 import ru.practice.journal.excel.JournalGenerationResult;
+import ru.practice.journal.parser.BadFileException;
 
 import java.io.InputStream;
 import java.net.URLEncoder;
@@ -62,8 +63,8 @@ public class JournalController {
              InputStream f = fgos.content();
              InputStream a = academicPerformance.content()) {
             result = generator.generateWithWarnings(c, t, f, a, group);
-        } catch (JournalException e) {
-            // Понятная ошибка из генератора, например "нет студентов группы ..."
+        } catch (JournalException | BadFileException e) {
+            // Понятная ошибка, например "нет студентов группы ..." или "файл пустой"
             error(ctx, e.getMessage());
             return;
         } catch (Exception e) {

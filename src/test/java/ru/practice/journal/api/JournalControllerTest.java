@@ -191,7 +191,35 @@ class JournalControllerTest {
                 .text("group", GROUP));
 
         assertEquals(400, response.statusCode());
-        assertTrue(text(response).contains("Не удалось прочитать файлы"));
+        assertTrue(text(response).contains("Файл контингента не открывается"));
+    }
+
+    @Test
+    void emptyFileIsError() throws Exception {
+        // Файл расписания 0 байт
+        HttpResponse<byte[]> response = post(new Form()
+                .file("contingent", "contingent.docx")
+                .file("thematicPlan", "thematic_plan.docx")
+                .fileContent("fgos", new byte[0])
+                .file("academicPerformance", "academic_performance.xlsx")
+                .text("group", GROUP));
+
+        assertEquals(400, response.statusCode());
+        assertTrue(text(response).contains("Файл расписания ФГОС пустой"));
+    }
+
+    @Test
+    void docxInsteadOfXlsxIsError() throws Exception {
+        // Перепутали поля: в успеваемость загрузили docx
+        HttpResponse<byte[]> response = post(new Form()
+                .file("contingent", "contingent.docx")
+                .file("thematicPlan", "thematic_plan.docx")
+                .file("fgos", "fgos_schedule.xlsx")
+                .file("academicPerformance", "contingent.docx")
+                .text("group", GROUP));
+
+        assertEquals(400, response.statusCode());
+        assertTrue(text(response).contains("Файл успеваемости не открывается. Нужен файл Excel (.xlsx)"));
     }
     @Test
     void warnsAboutUnknownSubject() throws Exception {
