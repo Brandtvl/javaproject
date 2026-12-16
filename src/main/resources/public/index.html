@@ -38,7 +38,8 @@
                 </div>
                 <div>
                     <label>Группа:</label>
-                    <input type="text" name="group" placeholder="Например: 2Р1-НН-9.24" required>
+                    <input type="text" name="group" value="2Р1-НН-9.24" list="groupList" required>
+                    <datalist id="groupList"></datalist>
                 </div>
                 <button type="submit" id="journalBtn">Сформировать журнал</button>
                 <p id="journalMessage" class="message"></p>
@@ -46,14 +47,14 @@
         </div>
 
         <div class="card">
-            <h2>Список групп 🚧</h2>
-            <p style="color: var(--text-light); margin-bottom: 10px;">Загрузите файл успеваемости LXP, чтобы получить список групп (адрес /api/groups в разработке).</p>
+            <h2>Список групп</h2>
+            <p style="color: var(--text-light); margin-bottom: 10px;">Загрузите файл успеваемости LXP, чтобы получить список групп. Потом группу можно выбрать в поле «Группа» выше.</p>
             <form id="groupsForm">
                 <div>
                     <label>Успеваемость LXP (.xlsx):</label>
                     <input type="file" id="academicPerformanceGroups" accept=".xlsx">
                 </div>
-                <button type="submit" id="groupsBtn" disabled>Загрузить группы (скоро)</button>
+                <button type="submit" id="groupsBtn">Загрузить группы</button>
                 <p id="groupsMessage" class="message"></p>
             </form>
         </div>
@@ -113,6 +114,14 @@
                 return;
             }
             const groups = await response.json();
+            // Кладём группы в подсказки поля «Группа»
+            const list = document.getElementById('groupList');
+            list.innerHTML = '';
+            for (const group of groups) {
+                const option = document.createElement('option');
+                option.value = group;
+                list.appendChild(option);
+            }
             message.textContent = 'Группы: ' + groups.join(', ');
             message.className = 'message success';
         });
