@@ -67,6 +67,10 @@ public class JournalGenerator {
                            String group) throws IOException {
         // 1. Читаем все 4 файла готовыми парсерами
         List<Student> students = new ContingentParser().parse(contingent, group);
+        if (students.isEmpty()) {
+            // Скорее всего группу ввели с ошибкой
+            throw new JournalException("В файле контингента нет студентов группы " + group);
+        }
         Map<String, List<Topic>> plans = new ThematicPlanParser(subjects).parse(thematicPlan);
         List<SubjectSchedule> schedules = new FgosScheduleParser().parse(schedule);
         AcademicPerformance performance = new AcademicPerformanceParser().parse(academicPerformance, group);

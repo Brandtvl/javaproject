@@ -6,7 +6,54 @@
 </head>
 <body>
     <h1>Генерация журнала</h1>
-    <p>Здесь будет страница загрузки файлов.</p>
     <p><a href="/teachers.html">Преподаватели и предметы</a></p>
+
+    <!-- Простая форма для проверки POST /api/journal. Красивую страницу делает фронт. -->
+    <form id="journalForm">
+        <p>Контингент (.docx): <input type="file" name="contingent" accept=".docx"></p>
+        <p>Тематические планы (.docx): <input type="file" name="thematicPlan" accept=".docx"></p>
+        <p>Расписание ФГОС (.xlsx): <input type="file" name="fgos" accept=".xlsx"></p>
+        <p>Успеваемость LXP (.xlsx): <input type="file" name="academicPerformance" accept=".xlsx"></p>
+        <p>Группа: <input type="text" name="group" value="2Р1-НН-9.24"></p>
+        <button type="submit" id="button">Скачать журнал</button>
+    </form>
+    <p id="message"></p>
+
+    <script>
+        document.getElementById('journalForm').addEventListener('submit', async (event) => {
+            event.preventDefault(); // чтобы страница не перезагрузилась
+
+            const message = document.getElementById('message');
+            const button = document.getElementById('button');
+            message.textContent = 'Собираем журнал...';
+            button.disabled = true;
+
+            try {
+                // FormData сам соберёт все поля формы по их name
+                const formData = new FormData(event.target);
+                const response = await fetch('/api/journal', { method: 'POST', body: formData });
+
+                if (!response.ok) {
+                    // Сервер прислал JSON {"error": "..."}
+                    const data = await response.json();
+                    message.textContent = data.error || ('Ошибка ' + response.status);
+                    return;
+                }
+
+                // Ответ — файл. Делаем ссылку на него и «нажимаем» её
+                const blob = await response.blob();
+                const link = document.createElement('a');
+                link.href = URL.createObjectURL(blob);
+                link.download = 'Журнал ' + formData.get('group') + '.xlsx';
+                link.click();
+                URL.revokeObjectURL(link.href);
+                message.textContent = 'Готово, файл скачан';
+            } catch (e) {
+                message.textContent = 'Ошибка сервера';
+            } finally {
+                button.disabled = false;
+            }
+        });
+    </script>
 </body>
 </html>

@@ -18,7 +18,7 @@
 | POST   | `/api/teachers`  | добавить преподавателя                  | ✅ |
 | DELETE | `/api/teachers`  | удалить преподавателя                   | ✅ |
 | POST   | `/api/groups`    | список групп из файла успеваемости      | 🚧 |
-| POST   | `/api/journal`   | собрать журнал и скачать .xlsx          | 🚧 |
+| POST   | `/api/journal`   | собрать журнал и скачать .xlsx          | ✅ |
 
 ## Общие правила
 
@@ -304,7 +304,7 @@ document.getElementById('academicPerformance').addEventListener('change', async 
 
 ---
 
-## POST /api/journal 🚧 в разработке
+## POST /api/journal ✅
 
 Главный адрес: собирает журнал группы и отдаёт готовый Excel-файл.
 
@@ -323,7 +323,16 @@ document.getElementById('academicPerformance').addEventListener('change', async 
 Ответ `200`: сам файл журнала (не JSON).
 
 - `Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`
-- `Content-Disposition: attachment; filename="journal.xlsx"`
+- `Content-Disposition: attachment; filename="journal.xlsx"; filename*=UTF-8''<Журнал 2Р1-НН-9.24.xlsx в кодировке UTF-8>`
+
+  Два имени, потому что в обычном `filename` русские буквы нельзя. Браузер возьмёт
+  настоящее имя из `filename*` («Журнал 2Р1-НН-9.24.xlsx»). При скачивании через `fetch`
+  имя всё равно задаём сами в `link.download` (см. пример ниже).
+
+Размер файлов: каждый до 50 МБ, все вместе до 100 МБ.
+
+Готовая простая форма для проверки: `src/main/resources/public/index.html`
+(открывается на главной странице `http://localhost:8765`).
 
 Пример: форма + скачивание файла.
 

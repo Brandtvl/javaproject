@@ -1,0 +1,178 @@
+package ru.practice.journal.api;
+
+import io.javalin.Javalin;
+import org.apache.poi.ss.usermodel.Workbook;
+import org.apache.poi.xssf.usermodel.XSSFWorkbook;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import ru.practice.journal.Main;
+
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+// Отправляем на POST /api/journal настоящие файлы из src/test/resources, как это делает браузер.
+class JournalControllerTest {
+
+    private static final String GROUP = "2Р1-НН-9.24";
+    private static final String BOUNDARY = "----testBoundary12345";
+
+    private Javalin app;
+
+    @BeforeEach
+    void startServer() {
+        app = Main.createApp();
+        app.start(0); // 0 = любой свободный порт
+    }
+
+    @AfterEach
+    void stopServer() {
+        app.stop();
+    }
+
+    // Собираем тело multipart/form-data руками.
+    // Каждое поле: разделитель, заголовок с именем поля, пустая строка, содержимое.
+    private static class Form {
+        private final ByteArrayOutputStream body = new ByteArrayOutputStream();
+
+        Form text(String name, String value) {
+            write("--" + BOUNDARY + "\r\n"
+                    + "Content-Disposition: form-data; name=\"" + name + "\"\r\n\r\n"
+                    + value + "\r\n");
+            return this;
+        }
+
+        Form file(String name, String resource) throws Exception {
+            write("--" + BOUNDARY + "\r\n"
+                    + "Content-Disposition: form-data; name=\"" + name + "\"; filename=\"" + resource + "\"\r\n"
+                    + "Content-Type: application/octet-stream\r\n\r\n");
+            body.write(bytes(resource));
+            write("\r\n");
+            return this;
+        }
+
+        Form fileContent(String name, byte[] content) {
+            write("--" + BOUNDARY + "\r\n"
+                    + "Content-Disposition: form-data; name=\"" + name + "\"; filename=\"bad.docx\"\r\n"
+                    + "Content-Type: application/octet-stream\r\n\r\n");
+            body.writeBytes(content);
+            write("\r\n");
+            return this;
+        }
+
+        byte[] build() {
+            write("--" + BOUNDARY + "--\r\n");
+            return body.toByteArray();
+        }
+
+        private void write(String text) {
+            body.writeBytes(text.getBytes(StandardCharsets.UTF_8));
+        }
+    }
+
+    private static byte[] bytes(String resource) throws Exception {
+        try (InputStream in = JournalControllerTest.class.getResourceAsStream("/" + resource)) {
+            assertNotNull(in, "нет файла " + resource + " в src/test/resources");
+            return in.readAllBytes();
+        }
+    }
+
+    private HttpResponse<byte[]> post(Form form) throws Exception {
+        HttpRequest request = HttpRequest.newBuilder(URI.create("http://localhost:" + app.port() + "/api/journal"))
+                .header("Content-Type", "multipart/form-data; boundary=" + BOUNDARY)
+                .POST(HttpRequest.BodyPublishers.ofByteArray(form.build()))
+                .build();
+        return HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.ofByteArray());
+    }
+
+    private static String text(HttpResponse<byte[]> response) {
+        return new String(response.body(), StandardCharsets.UTF_8);
+    }
+
+    @Test
+    void generateJournalFromRealFiles() throws Exception {
+        HttpResponse<byte[]> response = post(new Form()
+                .file("contingent", "contingent.docx")
+                .file("thematicPlan", "thematic_plan.docx")
+                .file("fgos", "fgos_schedule.xlsx")
+                .file("academicPerformance", "academic_performance.xlsx")
+                .text("group", GROUP));
+
+        assertEquals(200, response.statusCode());
+        assertEquals("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                response.headers().firstValue("Content-Type").orElse(""));
+
+        // Имя файла: запасное латиницей и настоящее "Журнал 2Р1-НН-9.24.xlsx" в UTF-8
+        String disposition = response.headers().firstValue("Content-Disposition").orElse("");
+        assertTrue(disposition.startsWith("attachment; filename=\"journal.xlsx\""));
+        assertTrue(disposition.contains("filename*=UTF-8''%D0%96%D1%83%D1%80%D0%BD%D0%B0%D0%BB%20"));
+
+        // Ответ открывается как книга Excel: 13 предметов по 2 листа
+        try (Workbook workbook = new XSSFWorkbook(new ByteArrayInputStream(response.body()))) {
+            assertEquals(26, workbook.getNumberOfSheets());
+            assertNotNull(workbook.getSheet("Ж ОГСЭ.03 Психология общения"));
+        }
+    }
+
+    @Test
+    void withoutContingentIsError() throws Exception {
+        HttpResponse<byte[]> response = post(new Form()
+                .file("thematicPlan", "thematic_plan.docx")
+                .file("fgos", "fgos_schedule.xlsx")
+                .file("academicPerformance", "academic_performance.xlsx")
+                .text("group", GROUP));
+
+        assertEquals(400, response.statusCode());
+        assertTrue(text(response).contains("Загрузите файл контингента"));
+    }
+
+    @Test
+    void withoutGroupIsError() throws Exception {
+        HttpResponse<byte[]> response = post(new Form()
+                .file("contingent", "contingent.docx")
+                .file("thematicPlan", "thematic_plan.docx")
+                .file("fgos", "fgos_schedule.xlsx")
+                .file("academicPerformance", "academic_performance.xlsx")
+                .text("group", "  "));
+
+        assertEquals(400, response.statusCode());
+        assertTrue(text(response).contains("Укажите группу"));
+    }
+
+    @Test
+    void unknownGroupIsError() throws Exception {
+        HttpResponse<byte[]> response = post(new Form()
+                .file("contingent", "contingent.docx")
+                .file("thematicPlan", "thematic_plan.docx")
+                .file("fgos", "fgos_schedule.xlsx")
+                .file("academicPerformance", "academic_performance.xlsx")
+                .text("group", "9Х9-НЕТ"));
+
+        assertEquals(400, response.statusCode());
+        assertTrue(text(response).contains("В файле контингента нет студентов группы 9Х9-НЕТ"));
+    }
+
+    @Test
+    void brokenFileIsError() throws Exception {
+        // Вместо docx — просто текст: должна быть ошибка 400, а не 500
+        HttpResponse<byte[]> response = post(new Form()
+                .fileContent("contingent", "это не docx".getBytes(StandardCharsets.UTF_8))
+                .file("thematicPlan", "thematic_plan.docx")
+                .file("fgos", "fgos_schedule.xlsx")
+                .file("academicPerformance", "academic_performance.xlsx")
+                .text("group", GROUP));
+
+        assertEquals(400, response.statusCode());
+        assertTrue(text(response).contains("Не удалось прочитать файлы"));
+    }
+}
