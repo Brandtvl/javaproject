@@ -56,6 +56,30 @@
                 <artifactId>maven-surefire-plugin</artifactId>
                 <version>3.5.2</version>
             </plugin>
+            <!-- JaCoCo: считает, какую часть кода прошли тесты (покрытие).
+                 Отчёт: target/site/jacoco/index.html -->
+            <plugin>
+                <groupId>org.jacoco</groupId>
+                <artifactId>jacoco-maven-plugin</artifactId>
+                <version>0.8.16</version>
+                <executions>
+                    <!-- Перед тестами подключает агент, который записывает покрытие -->
+                    <execution>
+                        <id>prepare-agent</id>
+                        <goals>
+                            <goal>prepare-agent</goal>
+                        </goals>
+                    </execution>
+                    <!-- После тестов строит HTML-отчёт -->
+                    <execution>
+                        <id>report</id>
+                        <phase>test</phase>
+                        <goals>
+                            <goal>report</goal>
+                        </goals>
+                    </execution>
+                </executions>
+            </plugin>
             <!-- Собирает один jar со всеми библиотеками внутри -->
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
