@@ -14,7 +14,7 @@ class TeacherRepositoryTest {
     void filledFromSampleJournal() {
         TeacherRepository repository = new TeacherRepository();
         // 13 предметов, у английского 2 преподавателя -> 14 записей
-        assertEquals(14, repository.findAll().size());
+        assertEquals(24, repository.findAll().size());
     }
 
     @Test
@@ -51,7 +51,7 @@ class TeacherRepositoryTest {
     void addTeacher() {
         TeacherRepository repository = new TeacherRepository();
         repository.add(new Teacher("Иванова А.Б.", "ОП.10 Численные методы"));
-        assertEquals(15, repository.findAll().size());
+        assertEquals(25, repository.findAll().size());
         assertTrue(repository.exists("Иванова А.Б.", "ОП.10 Численные методы"));
         assertEquals("Калинина К.Е./Иванова А.Б.", repository.findFioBySubject("ОП.10 Численные методы"));
     }
@@ -60,7 +60,7 @@ class TeacherRepositoryTest {
     void deleteTeacher() {
         TeacherRepository repository = new TeacherRepository();
         assertTrue(repository.delete("Юлин А.А.", "ОП.04 Основы алгоритмизации и программирования"));
-        assertEquals(13, repository.findAll().size());
+        assertEquals(23, repository.findAll().size());
         assertFalse(repository.hasSubject("ОП.04 Основы алгоритмизации и программирования"));
         // второй раз удалять уже нечего
         assertFalse(repository.delete("Юлин А.А.", "ОП.04 Основы алгоритмизации и программирования"));

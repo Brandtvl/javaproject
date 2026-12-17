@@ -11,8 +11,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class SubjectRepositoryTest {
 
     @Test
-    void filledWith13Subjects() {
-        assertEquals(13, new SubjectRepository().findAll().size());
+    void filledWith14Subjects() {
+        // 13 предметов, у физкультуры два вторых названия ("Физ-ра" и "Физкультура")
+        assertEquals(14, new SubjectRepository().findAll().size());
     }
 
     @Test
@@ -44,6 +45,6 @@ class SubjectRepositoryTest {
 
         assertTrue(repository.delete("ОП.12 Базы данных"));
         assertFalse(repository.exists("ОП.12 Базы данных"));
-        assertEquals(13, repository.findAll().size());
+        assertEquals(14, repository.findAll().size());
     }
 }

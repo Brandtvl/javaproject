@@ -41,7 +41,13 @@
                     <input type="text" name="group" value="2Р1-НН-9.24" list="groupList" required>
                     <datalist id="groupList"></datalist>
                 </div>
+                <div>
+                    <label>Группа в расписании (необязательно)</label>
+                    <input type="text" name="scheduleGroup" placeholder="например, 2Д/24-1">
+                    <p class="hint">Как группа подписана в недельной сетке расписания ФГОС. Оставьте пустым, если даты группы есть на листе «Расписание общее».</p>
+                </div>
                 <button type="submit" id="journalBtn">Сформировать журнал</button>
+                <button type="button" id="allJournalsBtn">Журналы на все группы (ZIP)</button>
                 <p id="journalMessage" class="message"></p>
             </form>
         </div>
@@ -92,6 +98,43 @@
             btn.disabled = false;
         });
 
+        // Журналы на все группы из файла успеваемости: те же 4 файла, поле «Группа» не нужно
+        document.getElementById('allJournalsBtn').addEventListener('click', async () => {
+            const form = document.getElementById('journalForm');
+            const message = document.getElementById('journalMessage');
+            const btn = document.getElementById('allJournalsBtn');
+            message.textContent = 'Собираем журналы на все группы...';
+            message.className = 'message';
+            btn.disabled = true;
+
+            const response = await fetch('/api/journals', { method: 'POST', body: new FormData(form) });
+            const error = await getError(response);
+            if (error) {
+                message.textContent = error;
+                message.className = 'message error';
+                btn.disabled = false;
+                return;
+            }
+
+            // Какие группы пропущены и почему (сервер присылает текст в Base64)
+            const warnings = response.headers.get('X-Subject-Warnings');
+
+            const blob = await response.blob();
+            const link = document.createElement('a');
+            link.href = URL.createObjectURL(blob);
+            link.download = 'Журналы.zip';
+            link.click();
+            URL.revokeObjectURL(link.href);
+
+            message.textContent = 'Готово, архив с журналами скачан.';
+            if (warnings) {
+                const text = new TextDecoder().decode(Uint8Array.from(atob(warnings), ch => ch.charCodeAt(0)));
+                message.textContent += ' Пропущено: ' + text;
+            }
+            message.className = 'message success';
+            btn.disabled = false;
+        });
+
         document.getElementById('groupsForm').addEventListener('submit', async (e) => {
             e.preventDefault();
             const message = document.getElementById('groupsMessage');
@@ -127,4 +170,4 @@
         });
     </script>
 </body>
-</html>
+</html>

@@ -122,14 +122,14 @@ class BadFilesTest {
 
     @Test
     void academicPerformanceWithoutSubjectColumn() throws Exception {
-        // В столбце G вместо "Дисциплина ФГОС" что-то другое
+        // Нет ни "Дисциплина ФГОС", ни "Название дисциплины" (в G что-то другое)
         Workbook wb = new XSSFWorkbook();
         addRow(wb.createSheet("Отчет"), 0, "Фамилия студента", "Имя студента", "Отчество студента",
                 "Группа", "Группа ФГОС", "Название дисциплины LXP", "Комментарий", "Конечные баллы");
 
         BadFileException e = assertThrows(BadFileException.class,
                 () -> new AcademicPerformanceParser().parse(xlsx(wb), GROUP));
-        assertEquals("В файле успеваемости на листе «Отчет» нет столбца «Дисциплина ФГОС» (ожидаем его в столбце G)",
+        assertEquals("В файле успеваемости на листе «Отчет» нет столбца «Дисциплина ФГОС» или «Название дисциплины»",
                 e.getMessage());
     }
 
@@ -141,7 +141,7 @@ class BadFilesTest {
 
         BadFileException e = assertThrows(BadFileException.class,
                 () -> new AcademicPerformanceParser().parse(xlsx(wb), GROUP));
-        assertEquals("В файле успеваемости на листе «Отчет» нет столбца «Группа ФГОС» (ожидаем его в столбце E)",
+        assertEquals("В файле успеваемости на листе «Отчет» нет столбца «Фамилия студента» или «Фамилия»",
                 e.getMessage());
     }
 

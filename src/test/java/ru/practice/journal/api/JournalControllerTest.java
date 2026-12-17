@@ -17,7 +17,11 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.Base64;
+import java.util.List;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -103,7 +107,11 @@ class JournalControllerTest {
     }
 
     private HttpResponse<byte[]> post(Form form) throws Exception {
-        HttpRequest request = HttpRequest.newBuilder(URI.create("http://localhost:" + app.port() + "/api/journal"))
+        return post("/api/journal", form);
+    }
+
+    private HttpResponse<byte[]> post(String path, Form form) throws Exception {
+        HttpRequest request = HttpRequest.newBuilder(URI.create("http://localhost:" + app.port() + path))
                 .header("Content-Type", "multipart/form-data; boundary=" + BOUNDARY)
                 .POST(HttpRequest.BodyPublishers.ofByteArray(form.build()))
                 .build();
@@ -242,5 +250,32 @@ class JournalControllerTest {
         );
 
         assertTrue(warnings.contains("Несуществующий предмет"));
+    }
+
+    @Test
+    void allGroupsInOneZip() throws Exception {
+        // В файлах две группы: 2Р1 и 2Д1. Поле "Группа" не нужно
+        HttpResponse<byte[]> response = post("/api/journals", new Form()
+                .file("contingent", "two_groups/contingent.docx")
+                .file("thematicPlan", "two_groups/thematic_plan.docx")
+                .file("fgos", "two_groups/fgos_schedule.xlsx")
+                .file("academicPerformance", "two_groups/academic_performance.xlsx"));
+
+        assertEquals(200, response.statusCode());
+        assertEquals("application/zip", response.headers().firstValue("Content-Type").orElse(""));
+
+        // Что лежит в архиве
+        List<String> names = new ArrayList<>();
+        try (ZipInputStream zip = new ZipInputStream(new ByteArrayInputStream(response.body()))) {
+            for (ZipEntry entry = zip.getNextEntry(); entry != null; entry = zip.getNextEntry()) {
+                names.add(entry.getName());
+            }
+        }
+        assertEquals(List.of("Журнал 2Д1-НН-9.24.xlsx", "Журнал 2Р1-НН-9.24.xlsx"), names);
+
+        // 2П1 есть в успеваемости (студенты двух групп), но нет в контингенте — пропущена
+        String warnings = new String(Base64.getDecoder().decode(
+                response.headers().firstValue("X-Subject-Warnings").orElseThrow()), StandardCharsets.UTF_8);
+        assertTrue(warnings.contains("2П1-НН-9.24"));
     }
 }
