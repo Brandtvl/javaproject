@@ -1,5 +1,9 @@
 package ru.practice.journal.excel;
 
+import org.apache.poi.ss.usermodel.Cell;
+import org.apache.poi.ss.usermodel.CellType;
+import org.apache.poi.ss.usermodel.FillPatternType;
+import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.ss.usermodel.Workbook;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
@@ -12,6 +16,9 @@ import java.io.ByteArrayInputStream;
 import java.time.LocalDate;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 // Файлы, в которых сразу две группы: 2Р1-НН-9.24 и 2Д1-НН-9.24 (src/test/resources/two_groups).
 // В "Уч планах" два блока (по одному на группу), "Расписание общее" только у 2Р1,
@@ -71,5 +78,69 @@ class TwoGroupsTest {
     // Дата в строке заголовков дат (строка 10, номер 9 с нуля)
     private LocalDate date(Sheet sheet, int column) {
         return sheet.getRow(9).getCell(column).getLocalDateTimeCellValue().toLocalDate();
+    }
+
+    // Тема занятия на листе учёта: строка 9 (номер 8 с нуля) — первое занятие, столбец C
+    private String topic(Sheet lessons, int lesson) {
+        return lessons.getRow(8 + lesson).getCell(2).getStringCellValue();
+    }
+
+    @Test
+    void eachGroupTakesTopicsFromItsOwnSection() throws Exception {
+        // Психология есть и в разделе "Разработка игр", и в разделе "Дизайн"
+        Sheet programmers = generate("2Р1-НН-9.24").getSheetAt(1);
+        Sheet designers = generate("2Д1-НН-9.24").getSheetAt(1);
+
+        assertEquals("Тема 1. Введение в учебную дисциплину", topic(programmers, 0));
+        assertEquals("Введение в дисциплину", topic(designers, 0));
+    }
+
+    @Test
+    void englishOfDesignersHasBothTopics() throws Exception {
+        // В плане: "Тема 1.3 | Содержание учебного материала | 44", ниже пункты 12 + 10 + 10 ...
+        // 44 — это уже сумма за тему, поэтому на 44 занятия хватает обеих тем
+        Sheet english = generate("2Д1-НН-9.24").getSheetAt(3);
+
+        assertEquals("Тема 1.3. Изобразительное искусство", topic(english, 21));
+        assertEquals("Тема 1.4. Одежда и мода", topic(english, 22));
+    }
+
+    @Test
+    void totalHoursIsSavedAsNumber() throws Exception {
+        // Формула итога посчитана заранее: значение видно и там, где формулы не считаются
+        Sheet psychology = generate("2Р1-НН-9.24").getSheetAt(1);
+        Row total = psychology.getRow(8 + 22);
+
+        assertEquals("Всего кол-во часов:", total.getCell(2).getStringCellValue());
+        assertEquals(44.0, total.getCell(3).getNumericCellValue());
+    }
+
+    @Test
+    void enrolledStudentGetsGradeAndGrayBeforeOrder() throws Exception {
+        // Тихомиров зачислен 16.04.2026: до этой даты клетки серые, итоговая оценка есть
+        Sheet english = generate("2Д1-НН-9.24").getSheetAt(2);
+        Row row = null;
+        for (int r = 10; r <= english.getLastRowNum(); r++) {
+            Row candidate = english.getRow(r);
+            if (candidate != null && candidate.getCell(2) != null
+                    && candidate.getCell(2).getStringCellValue().startsWith("Тихомиров")) {
+                row = candidate;
+            }
+        }
+        assertNotNull(row);
+        assertTrue(row.getCell(2).getStringCellValue().contains("зачисление"));
+
+        int dates = 0;
+        while (english.getRow(9).getCell(3 + dates) != null
+                && english.getRow(9).getCell(3 + dates).getCellType() == CellType.NUMERIC) {
+            dates++;
+        }
+        assertTrue(isGray(row.getCell(3)));               // 12.01 — ещё не в группе
+        assertFalse(isGray(row.getCell(3 + dates - 1)));  // июнь — уже учится
+        assertEquals(2.0, row.getCell(3 + dates + 1).getNumericCellValue()); // итоговая из LXP
+    }
+
+    private boolean isGray(Cell cell) {
+        return cell.getCellStyle().getFillPattern() == FillPatternType.SOLID_FOREGROUND;
     }
 }

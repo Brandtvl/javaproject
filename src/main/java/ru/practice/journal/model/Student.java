@@ -7,7 +7,7 @@ import java.time.LocalDate;
 public class Student {
 
     private String fio;          // ФИО
-    private String orderType;    // вид приказа: "перевод", "отчисление", "академический отпуск"
+    private String orderType;    // вид приказа: "перевод", "отчисление", "академический отпуск", "зачисление"
     private String orderNumber;  // номер приказа, например "202604/01/2-ФНН"
     private LocalDate orderDate; // дата приказа
 
