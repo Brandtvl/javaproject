@@ -103,6 +103,9 @@ public class ContingentParser {
         if (order.startsWith("АО") || lower.contains("академ")) {
             return "академический отпуск";
         }
+        if (lower.contains("зачисл")) {
+            return "зачисление"; // студент пришёл в группу с этой даты
+        }
         return "другое";
     }
 }

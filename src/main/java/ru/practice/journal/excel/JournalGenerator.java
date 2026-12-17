@@ -111,6 +111,11 @@ public class JournalGenerator {
         // Заголовки тематических планов, которые не подошли ни к одному предмету журнала
         List<String> unmatched = thematicParser.getUnmatchedSubjects();
 
+        // В файле тематических планов могут быть разделы разных групп.
+        // Берём раздел, где нашлось больше всего предметов нашей группы.
+        plans = chooseSection(thematicParser.getSections(), schedules);
+        unmatched.retainAll(plans.keySet()); // предупреждаем только про раздел нашей группы
+
         // 2. Собираем книгу: по два листа на каждый предмет
         try (Workbook workbook = new XSSFWorkbook()) {
             Styles styles = new Styles(workbook);
@@ -159,6 +164,26 @@ public class JournalGenerator {
                     unmatched
             );
         }
+    }
+
+    // Раздел тематических планов, в котором больше всего предметов из расписания группы
+    private Map<String, List<Topic>> chooseSection(List<Map<String, List<Topic>>> sections,
+                                                   List<SubjectSchedule> schedules) {
+        Map<String, List<Topic>> best = sections.get(0);
+        int bestCount = -1;
+        for (Map<String, List<Topic>> section : sections) {
+            int count = 0;
+            for (SubjectSchedule s : schedules) {
+                if (!topicsFor(section, s.getSubject(), new ArrayList<>()).isEmpty()) {
+                    count++;
+                }
+            }
+            if (count > bestCount) {
+                best = section;
+                bestCount = count;
+            }
+        }
+        return best;
     }
 
     // Темы предмета из тематических планов.
@@ -226,18 +251,27 @@ public class JournalGenerator {
             setText(sheet, rowNumber, FIO_COLUMN, fioWithOrder(student), styles.cell);
 
             // Текущие оценки не ставим (их ставит преподаватель), клетки пустые.
-            // Начиная с даты приказа клетки серые.
+            // Серые клетки — дни, когда студента в группе нет:
+            //   ушёл (перевод, отчисление, академ) — серые начиная с даты приказа;
+            //   пришёл (зачисление) — серые ДО даты приказа.
+            boolean hasDate = student.hasOrder() && student.getOrderDate() != null;
+            boolean enrolled = "зачисление".equals(student.getOrderType());
             for (int i = 0; i < dates.size(); i++) {
-                boolean afterOrder = student.hasOrder() && student.getOrderDate() != null
-                        && !dates.get(i).isBefore(student.getOrderDate());
-                cell(sheet, rowNumber, FIRST_DATE_COLUMN + i).setCellStyle(afterOrder ? styles.gray : styles.cell);
+                boolean gray = false;
+                if (hasDate && enrolled) {
+                    gray = dates.get(i).isBefore(student.getOrderDate());
+                } else if (hasDate) {
+                    gray = !dates.get(i).isBefore(student.getOrderDate());
+                }
+                cell(sheet, rowNumber, FIRST_DATE_COLUMN + i).setCellStyle(gray ? styles.gray : styles.cell);
             }
 
             // Итоговая = оценка за экзамен из academic_performance.
             // Если студент ушёл до экзамена (приказ раньше последнего занятия), оставляем пусто.
             Integer grade = performance.getExamGrade(student.getFio(), subject);
             LocalDate lastDate = dates.get(dates.size() - 1);
-            boolean leftBeforeExam = student.hasOrder() && student.getOrderDate() != null
+            // Зачисленный студент никуда не ушёл — ему оценку ставим как всем
+            boolean leftBeforeExam = hasDate && !enrolled
                     && !student.getOrderDate().isAfter(lastDate);
             if (leftBeforeExam) {
                 grade = null;
@@ -302,6 +336,9 @@ public class JournalGenerator {
         Cell sum = cell(sheet, rowNumber, 3);
         sum.setCellFormula("SUM(D9:D" + rowNumber + ")");
         sum.setCellStyle(styles.bold);
+        // Сразу считаем формулу и сохраняем ответ в файле. Без этого программы,
+        // которые сами формулы не считают (просмотр в браузере, телефоне), показывают пустую клетку.
+        sheet.getWorkbook().getCreationHelper().createFormulaEvaluator().evaluateFormulaCell(sum);
 
         setText(sheet, rowNumber + 3, 1, "Подпись педагога", null);
         setText(sheet, rowNumber + 3, 3, teacher, null);

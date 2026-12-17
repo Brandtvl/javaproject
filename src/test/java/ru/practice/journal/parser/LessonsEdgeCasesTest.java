@@ -54,11 +54,12 @@ class LessonsEdgeCasesTest {
     }
 
     @Test
-    void oddTopicHoursRoundDown() {
-        // Тема на 3 часа = 1 занятие, тема на 1 час = 0 занятий (в журнал не попадает).
-        // В настоящих тематических планах нечётных часов у тем нет (проверено).
+    void oddTopicHoursShareLesson() {
+        // Нечётные часы бывают (история дизайна у 2Д1): темы не теряются,
+        // а делят одно занятие, как в образце журнала
         List<Topic> topics = List.of(new Topic(null, "Три часа", 3), new Topic(null, "Один час", 1));
 
-        assertEquals(List.of("Три часа", "Подготовка к экзамену"), ThematicPlanParser.toLessons(topics, 2));
+        // второе занятие делят 1 час "Три часа" и 1 час "Один час"
+        assertEquals(List.of("Три часа", "Три часа\nОдин час"), ThematicPlanParser.toLessons(topics, 2));
     }
 }

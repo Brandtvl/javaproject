@@ -49,6 +49,9 @@ public class ThematicPlanParser {
     private final SubjectRepository subjects;
     private final List<String> unmatchedSubjects = new ArrayList<>();
 
+    // Разделы файла: если в одном docx планы нескольких групп, у каждой свой раздел
+    private final List<Map<String, List<Topic>>> sections = new ArrayList<>();
+
     public ThematicPlanParser(SubjectRepository subjects) {
         this.subjects = subjects;
     }
@@ -58,6 +61,7 @@ public class ThematicPlanParser {
     public Map<String, List<Topic>> parse(InputStream in) throws IOException {
         Map<String, List<Topic>> result = new LinkedHashMap<>();
         unmatchedSubjects.clear();
+        sections.clear();
 
         try (XWPFDocument doc = OfficeFiles.openWord(in, "тематических планов")) {
             SubjectReader reader = null; // предмет, который сейчас читаем
@@ -68,8 +72,15 @@ public class ThematicPlanParser {
                     String text = ((XWPFParagraph) element).getText().trim();
                     if (text.startsWith(PLAN_TITLE)) {
                         // начался новый предмет
+                        String key = findSubject(text);
+                        if (result.containsKey(key)) {
+                            // Такой предмет уже был: значит, начался раздел другой группы
+                            // ("Разработка игр", потом "Дизайн" — у обеих есть психология)
+                            sections.add(result);
+                            result = new LinkedHashMap<>();
+                        }
                         reader = new SubjectReader();
-                        result.put(findSubject(text), reader.topics);
+                        result.put(key, reader.topics);
                     }
                 } else if (element instanceof XWPFTable && reader != null) {
                     for (XWPFTableRow row : ((XWPFTable) element).getRows()) {
@@ -84,7 +95,8 @@ public class ThematicPlanParser {
             throw new BadFileException("В файле тематических планов не найдено ни одного «Тематический план ...»");
         }
 
-        return result;
+        sections.add(result);
+        return sections.get(0);
     }
 
     // По заголовку "Тематический план ... ОГСЭ 04. Иностранный язык в ..." находит предмет.
@@ -103,22 +115,43 @@ public class ThematicPlanParser {
         unmatchedSubjects.add(title);
         return title;
     }
+    // Все разделы файла после parse(). Раздел = планы одной группы (специальности).
+    // В файле с одной группой раздел один.
+    public List<Map<String, List<Topic>>> getSections() {
+        return sections;
+    }
+
     public List<String> getUnmatchedSubjects() {
         return new ArrayList<>(unmatchedSubjects);
     }
 
     // Разворачивает темы в список занятий длиной count (по 2 часа на занятие).
     // Тема на 4 часа = 2 занятия с одинаковым названием.
+    // Темы на 1 час (бывают у истории дизайна) делят занятие с соседней темой:
+    // название занятия = обе темы через перенос строки, как в образце 2Д1.
     // Если тем не хватило, остальные занятия = "Подготовка к экзамену".
     public static List<String> toLessons(List<Topic> topics, int count) {
         List<String> lessons = new ArrayList<>();
 
+        String title = "";  // темы текущего занятия
+        int filled = 0;     // сколько часов занятия уже занято (0, 1 или 2)
         for (Topic topic : topics) {
-            for (int i = 0; i < topic.getHours() / 2; i++) {
-                if (lessons.size() < count) {
-                    lessons.add(topic.getTitle());
+            for (int hour = 0; hour < topic.getHours(); hour++) {
+                if (!title.endsWith(topic.getTitle())) {
+                    title = title.isEmpty() ? topic.getTitle() : title + "\n" + topic.getTitle();
+                }
+                filled++;
+                if (filled == 2) { // занятие набрано
+                    if (lessons.size() < count) {
+                        lessons.add(title);
+                    }
+                    title = "";
+                    filled = 0;
                 }
             }
+        }
+        if (filled > 0 && lessons.size() < count) {
+            lessons.add(title); // последняя тема на нечётное число часов
         }
 
         while (lessons.size() < count) {
@@ -137,12 +170,48 @@ public class ThematicPlanParser {
         String section;           // текущий раздел
         int sectionHours;         // часы раздела
         boolean semesterClosed;   // было "итого": следующая тема начинает новый семестр
+        // Тема делится на блоки: "Содержание учебного материала", "Практические занятия",
+        // "Контрольная работа"... В строке-заголовке блока часы за весь блок,
+        // а строки под ней — пункты блока.
+        int doneHours;            // часы закрытых блоков темы
+        int blockHead;            // часы в заголовке текущего блока
+        int blockDetail;          // часы в пунктах текущего блока
+
+        boolean contentBlock;     // текущий блок — "Содержание учебного материала"
+        boolean selfStudy;        // сейчас блок "Самостоятельная работа"
+        int fallbackHours;        // часы раздела, если у темы своих нет
+
+        int total() {
+            int own = ownTotal();
+            return own > 0 ? own : fallbackHours;
+        }
+
+        // Часы, найденные в строках самой темы
+        int ownTotal() {
+            // В блоке "Содержание учебного материала" пункты часто расшифровывают его часы
+            // (английский у 2Д1: заголовок 44, пункты 12 + 10 + 10 + 12) — тогда берём только заголовок.
+            // В остальных блоках пункты — отдельные занятия (теорвер: "Практические" 4 и ещё 4).
+            if (contentBlock && blockHead >= blockDetail) {
+                return doneHours + blockHead;
+            }
+            return doneHours + blockHead + blockDetail;
+        }
 
         void readRow(XWPFTableRow row) {
             String name = clean(cellAt(row, 0));
             String content = clean(cellAt(row, 1));
             String hoursText = cellAt(row, 2);
             int hours = sumNumbers(hoursText);
+
+            // "Самостоятельная работа": её часы и часы пунктов под ней (у 2Д1:
+            // "Изучение материала по теме | 4") — не занятия в расписании, пропускаем
+            if (current != null && content.toLowerCase().startsWith("самостоятельн")) {
+                doneHours = ownTotal();
+                blockHead = 0;
+                blockDetail = 0;
+                selfStudy = true;
+                return;
+            }
 
             if (isTotal(name) || isTotal(content)) {
                 if (name.toLowerCase().startsWith("итого") || content.toLowerCase().startsWith("итого")) {
@@ -164,12 +233,17 @@ public class ThematicPlanParser {
                 }
                 current = new Topic(section, fixSpaces(name), 0);
                 currentFixed = false;
+                doneHours = 0;
+                blockHead = 0;
+                blockDetail = 0;
+                contentBlock = false;
+                selfStudy = false;
                 topics.add(current);
 
-                if (hoursText.trim().isEmpty()) {
-                    current.setHours(sectionHours); // ячейка часов объединена с разделом
-                    return;
-                }
+                // Если у темы своих часов не найдётся (ячейка объединена с разделом,
+                // как у физкультуры 3.1), возьмём часы раздела
+                fallbackHours = hoursText.trim().isEmpty() ? sectionHours : 0;
+                current.setHours(total());
             }
 
             if (current == null || currentFixed) {
@@ -179,8 +253,16 @@ public class ThematicPlanParser {
             if (content.equals("Содержание")) {
                 current.setHours(hours); // у МДК здесь сумма за всю тему
                 currentFixed = true;
-            } else {
-                current.setHours(current.getHours() + hours);
+            } else if (isBlockTitle(content)) {
+                doneHours = ownTotal(); // предыдущий блок закончился
+                blockHead = hours;
+                blockDetail = 0;
+                contentBlock = content.toLowerCase().startsWith("содержание");
+                selfStudy = false;
+                current.setHours(total());
+            } else if (!selfStudy) {
+                blockDetail += hours;
+                current.setHours(total());
             }
         }
     }
@@ -234,6 +316,16 @@ public class ThematicPlanParser {
         return t.startsWith("итого") || t.startsWith("всего")
                 || t.startsWith("самостоятельная") || t.startsWith("консультац")
                 || t.startsWith("промежуточная") || t.startsWith("дифференцированный");
+    }
+
+    // Заголовок блока темы: "Содержание учебного материала", "Практические занятия: ...",
+    // "В том числе практических занятий",
+    // "Лабораторные работы", "Контрольная работа"
+    private static boolean isBlockTitle(String content) {
+        String t = content.toLowerCase();
+        return t.startsWith("содержание учебного материала") || t.startsWith("практическ")
+                || t.startsWith("в том числе практическ")
+                || t.startsWith("лабораторн") || t.startsWith("контрольн");
     }
 
     // Название темы: есть буквы и это не шапка таблицы ("Наименование..." или "1 | 2 | 3")
