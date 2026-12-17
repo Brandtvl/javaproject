@@ -17,8 +17,9 @@
 | GET    | `/api/teachers`  | список преподавателей                   | ✅ |
 | POST   | `/api/teachers`  | добавить преподавателя                  | ✅ |
 | DELETE | `/api/teachers`  | удалить преподавателя                   | ✅ |
-| POST   | `/api/groups`    | список групп из файла успеваемости      | 🚧 |
-| POST   | `/api/journal`   | собрать журнал и скачать .xlsx          | ✅ |
+| POST   | `/api/groups`    | список групп из файла успеваемости      | ✅ |
+| POST   | `/api/journal`   | собрать журнал одной группы, .xlsx      | ✅ |
+| POST   | `/api/journals`  | журналы на все группы, архив .zip       | ✅ |
 
 ## Общие правила
 
@@ -249,7 +250,7 @@ const response = await fetch(url, { method: 'DELETE' });
 
 ---
 
-## POST /api/groups 🚧 в разработке
+## POST /api/groups ✅
 
 Список групп из файла успеваемости (выгрузка LXP, `academic_performance.xlsx`).
 Нужен, чтобы Валентина выбирала группу из списка, а не вводила руками.
@@ -311,7 +312,7 @@ document.getElementById('academicPerformance').addEventListener('change', async 
 
 Главный адрес: собирает журнал группы и отдаёт готовый Excel-файл.
 
-Тело запроса — `multipart/form-data` (`FormData`), 5 полей:
+Тело запроса — `multipart/form-data` (`FormData`), 6 полей:
 
 | Поле                  | Что это                                | Формат |
 |-----------------------|----------------------------------------|--------|
@@ -320,6 +321,7 @@ document.getElementById('academicPerformance').addEventListener('change', async 
 | `fgos`                | расписание и учебный план ФГОС         | .xlsx  |
 | `academicPerformance` | успеваемость (выгрузка LXP)            | .xlsx  |
 | `group`               | номер группы, текст, например `2Р1-НН-9.24` | текст |
+| `scheduleGroup`       | необязательно: как группа подписана в недельной сетке расписания, например `2Д/24-1`. Нужно, если для группы нет листа «Расписание общее» | текст |
 
 Имена полей важны: сервер ищет файлы именно по ним.
 
@@ -402,3 +404,44 @@ document.getElementById('journalForm').addEventListener('submit', async (event) 
 
 Сборка журнала может занять несколько секунд, поэтому на время запроса лучше
 показывать «Собираем журнал...» и блокировать кнопку.
+
+Если какие-то тематические планы не подошли ни к одному предмету журнала, сервер всё равно
+отдаёт файл, а в заголовке ответа `X-Subject-Warnings` присылает список предупреждений
+(текст в Base64, потому что в заголовках нельзя русские буквы).
+
+---
+
+## POST /api/journals ✅
+
+Журналы на **все** группы из файла успеваемости за один раз. Отдаёт архив `.zip`,
+внутри `Журнал <группа>.xlsx` на каждую группу.
+
+Тело запроса — те же 4 файла, что и у `/api/journal` (`contingent`, `thematicPlan`, `fgos`,
+`academicPerformance`). Поле `group` не нужно.
+
+Ответ `200`: архив (не JSON).
+
+- `Content-Type: application/zip`
+- `Content-Disposition: attachment; filename="journals.zip"`
+- `X-Subject-Warnings` (если есть): какие группы пропущены и почему, текст в Base64.
+  Например, группы нет в контингенте — её журнал не собирается, остальные собираются.
+
+Прочитать предупреждения на странице:
+
+```js
+const warnings = response.headers.get('X-Subject-Warnings');
+if (warnings) {
+    const text = new TextDecoder().decode(Uint8Array.from(atob(warnings), ch => ch.charCodeAt(0)));
+    message.textContent += ' Пропущено: ' + text;
+}
+```
+
+Ошибки (`400`, JSON `{ "error": "..." }`):
+
+| Текст `error`                                        | Когда                                  |
+|------------------------------------------------------|----------------------------------------|
+| `Загрузите все 4 файла`                              | не хватает хотя бы одного файла        |
+| `Не получилось собрать ни одного журнала. <причины>` | ни одна группа не собралась            |
+| ошибки про пустой / битый файл, как у `/api/journal` | файл не тот                            |
+
+Готовый пример: кнопка «Журналы на все группы (ZIP)» в `src/main/resources/public/index.html`.
