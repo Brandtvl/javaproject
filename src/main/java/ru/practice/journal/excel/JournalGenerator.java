@@ -81,6 +81,19 @@ public class JournalGenerator {
             InputStream academicPerformance,
             String group
     ) throws IOException {
+        return generateWithWarnings(contingent, thematicPlan, schedule, academicPerformance, group, null);
+    }
+
+    // scheduleGroup — как группа подписана в недельной сетке расписания ("2Д/24-1").
+    // Пусто — даты из листа "Расписание общее" (так было для 2Р1-НН-9.24).
+    public JournalGenerationResult generateWithWarnings(
+            InputStream contingent,
+            InputStream thematicPlan,
+            InputStream schedule,
+            InputStream academicPerformance,
+            String group,
+            String scheduleGroup
+    ) throws IOException {
         // 1. Читаем все 4 файла готовыми парсерами
         List<Student> students = new ContingentParser().parse(contingent, group);
         if (students.isEmpty()) {
@@ -89,8 +102,14 @@ public class JournalGenerator {
         }
         ThematicPlanParser thematicParser = new ThematicPlanParser(subjects);
         Map<String, List<Topic>> plans = thematicParser.parse(thematicPlan);
-        List<SubjectSchedule> schedules = new FgosScheduleParser(subjects).parse(schedule);
         AcademicPerformance performance = new AcademicPerformanceParser().parse(academicPerformance, group);
+        // В расписании может быть несколько групп: нужный блок учебного плана
+        // выбираем по предметам группы из успеваемости
+        List<SubjectSchedule> schedules = new FgosScheduleParser(subjects)
+                .parse(schedule, performance.getSubjects(), group, scheduleGroup);
+
+        // Заголовки тематических планов, которые не подошли ни к одному предмету журнала
+        List<String> unmatched = thematicParser.getUnmatchedSubjects();
 
         // 2. Собираем книгу: по два листа на каждый предмет
         try (Workbook workbook = new XSSFWorkbook()) {
@@ -115,12 +134,12 @@ public class JournalGenerator {
                 }
                 List<LocalDate> lessonDates = dates.subList(0, lessonCount);
 
-                List<Topic> topics = plans.getOrDefault(subject, new ArrayList<>());
+                List<Topic> topics = topicsFor(plans, subject, unmatched);
                 List<String> lessons = ThematicPlanParser.toLessons(topics, lessonCount);
 
                 // ФИО с инициалами из справочника; если там нет — фамилия из расписания
                 String teacher = teachers.findFioBySubject(subject);
-                if (teacher == null) {
+                if (teacher == null || teacher.isEmpty()) {
                     teacher = subjectSchedule.getTeacher();
                 }
 
@@ -137,9 +156,28 @@ public class JournalGenerator {
             workbook.write(out);
             return new JournalGenerationResult(
                     out.toByteArray(),
-                    thematicParser.getUnmatchedSubjects()
+                    unmatched
             );
         }
+    }
+
+    // Темы предмета из тематических планов.
+    // Сначала ищем по названию ФГОС (так их кладёт парсер для предметов из справочника).
+    // Если предмета нет в справочнике, ключом в plans стоит весь заголовок
+    // "Тематический план ... ОП.05 История дизайна" — тогда ищем заголовок с названием предмета.
+    // Найденный заголовок убираем из списка "не подошли".
+    private List<Topic> topicsFor(Map<String, List<Topic>> plans, String subject, List<String> unmatched) {
+        if (plans.containsKey(subject)) {
+            return plans.get(subject);
+        }
+        String nameWithoutCode = subject.substring(subject.indexOf(' ') + 1).trim();
+        for (String title : plans.keySet()) {
+            if (title.contains(nameWithoutCode)) {
+                unmatched.remove(title);
+                return plans.get(title);
+            }
+        }
+        return new ArrayList<>();
     }
 
     // Лист "Журнал посещаемости"

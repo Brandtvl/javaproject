@@ -33,11 +33,15 @@ public class AcademicPerformance {
     // (например, "JavaScript DOM" и "Node.js" -> МДК.05.01),
     // тогда берём среднее и округляем: 4 и 3 -> 3.5 -> 4.
     // Если оценок нет, возвращаем null.
+    //
+    // Предмет совпадает, если название то же самое ("ОП.10 Численные методы")
+    // или в выгрузке оно без кода ("Физическая культура" для "ОГСЭ.05 Физическая культура").
     public Integer getExamGrade(String fio, String subject) {
         int sum = 0;
         int count = 0;
         for (ExamGrade g : grades) {
-            if (g.getFio().equals(fio) && g.getSubject().equals(subject)) {
+            boolean sameSubject = g.getSubject().equals(subject) || subject.endsWith(" " + g.getSubject());
+            if (g.getFio().equals(fio) && sameSubject) {
                 sum += g.getGrade();
                 count++;
             }

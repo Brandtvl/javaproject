@@ -62,6 +62,7 @@ public class Main {
         // Сборка журнала берёт ФИО преподавателей и названия предметов из справочников
         JournalController journal = new JournalController(new JournalGenerator(subjectRepository, teacherRepository));
         app.post("/api/journal", journal::generate);
+        app.post("/api/journals", journal::generateAll); // все группы сразу, ZIP
 
         return app;
     }

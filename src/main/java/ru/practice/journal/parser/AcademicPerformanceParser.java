@@ -16,25 +16,32 @@ import java.util.TreeSet;
 
 // Чтение academic_performance (xlsx, выгрузка LXP).
 //
-// Один лист "Отчет", первая строка = заголовки, дальше одна строка = одна оценка:
-//   A Фамилия | B Имя | C Отчество | D Группа (LXP) | E Группа ФГОС |
-//   F Название дисциплины LXP | G Дисциплина ФГОС | H Конечные баллы (5-зн система)
+// Один лист "Отчет", первая строка = заголовки, дальше одна строка = одна оценка.
+//
+// Выгрузки бывают разные: в одной 8 столбцов, в другой 24, и стоят они в разном порядке.
+// Поэтому столбцы ищем не по букве (A, B, E...), а по НАЗВАНИЮ в первой строке.
+// Для каждого столбца есть список вариантов названия (см. константы ниже).
+// Если появится выгрузка с новым названием — достаточно дописать его в список.
 //
 // Особенности файла:
 //   - в "Группа ФГОС" бывает две группы через пробел: "2Р1-НН-9.24 2П1-НН-9.24"
 //     (это студенты, которые учатся в двух группах сразу);
 //   - в "Дисциплина ФГОС" бывает два предмета через перенос строки;
 //   - у отчисленных вместо предмета написано "отчислен", а оценки нет;
-//   - в конце есть пустые строки.
+//   - в конце есть пустые строки;
+//   - в новой выгрузке нет "Группы ФГОС" (там только группа LXP вида "2Д/24")
+//     и нет "Дисциплины ФГОС" (там название курса LXP).
+//     Тогда берём все строки: оценку студенту всё равно ищем по его ФИО.
 public class AcademicPerformanceParser {
 
-    // Номера столбцов (считаем с нуля: A = 0)
-    private static final int LAST_NAME = 0;
-    private static final int FIRST_NAME = 1;
-    private static final int MIDDLE_NAME = 2;
-    private static final int GROUP_FGOS = 4;
-    private static final int SUBJECT_FGOS = 6;
-    private static final int GRADE = 7;
+    // Варианты названий столбцов. Порядок важен: сначала ищем первый вариант.
+    private static final String[] LAST_NAME = {"Фамилия студента", "Фамилия"};
+    private static final String[] FIRST_NAME = {"Имя студента", "Имя"};
+    private static final String[] MIDDLE_NAME = {"Отчество студента", "Отчество"};
+    private static final String[] GROUP_FGOS = {"Группа ФГОС"};
+    private static final String[] GROUP_LXP = {"Группа"};
+    private static final String[] SUBJECT = {"Дисциплина ФГОС", "Название дисциплины"};
+    private static final String[] GRADE = {"Конечные баллы (5-зн система)", "Конечные баллы"};
 
     private static final String FILE_NAME = "успеваемости"; // для текста ошибок
     private static final String SHEET = "Отчет";
@@ -48,31 +55,44 @@ public class AcademicPerformanceParser {
         List<ExamGrade> grades = new ArrayList<>();
 
         try (Workbook workbook = OfficeFiles.openExcel(in, FILE_NAME)) {
-            Sheet sheet = reportSheet(workbook);
+            Sheet sheet = OfficeFiles.sheet(workbook, SHEET, FILE_NAME);
+            Row header = sheet.getRow(0);
+
+            // Номера нужных столбцов (A = 0). Если столбца нет — понятная ошибка
+            int lastName = column(header, LAST_NAME);
+            int firstName = column(header, FIRST_NAME);
+            int middleName = column(header, MIDDLE_NAME);
+            int subjectColumn = column(header, SUBJECT);
+            int gradeColumn = column(header, GRADE);
+            // Группы ФГОС может не быть: -1 = "столбца нет, берём все строки"
+            int groupColumn = findColumn(header, GROUP_FGOS);
 
             for (Row row : sheet) {
                 if (row.getRowNum() == 0) {
                     continue; // строка заголовков
                 }
 
-                String group = text(row, GROUP_FGOS);
-                String gradeText = text(row, GRADE);
-
-                if (!group.contains(groupName) || gradeText.isEmpty()) {
-                    continue; // чужая группа, пустая строка или отчисленный без оценки
+                String gradeText = text(row, gradeColumn);
+                if (gradeText.isEmpty()) {
+                    continue; // пустая строка или отчисленный без оценки
                 }
 
-                String fio = text(row, LAST_NAME) + " " + text(row, FIRST_NAME) + " " + text(row, MIDDLE_NAME);
+                String group = groupColumn == -1 ? groupName : text(row, groupColumn);
+                if (!group.contains(groupName)) {
+                    continue; // чужая группа
+                }
+
+                String fio = text(row, lastName) + " " + text(row, firstName) + " " + text(row, middleName);
                 int grade = toGrade(gradeText, row);
 
                 // В одной клетке может быть несколько предметов, по одному на строку
-                for (String subject : text(row, SUBJECT_FGOS).split("\n")) {
+                for (String subject : text(row, subjectColumn).split("\n")) {
                     subject = subject.trim();
                     grades.add(new ExamGrade(fio, subject, grade));
 
-                    // Предметы журнала берём только у тех, кто учится в одной нашей группе.
+                    // Предметы берём только у тех, кто учится в одной нашей группе.
                     // У студентов из двух групп ("2Р1-НН-9.24 2П1-НН-9.24")
-                    // есть и предметы второй группы, во вкладки они не нужны.
+                    // есть и предметы второй группы, они не нужны.
                     if (group.equals(groupName)) {
                         subjects.add(subject);
                     }
@@ -83,19 +103,26 @@ public class AcademicPerformanceParser {
         return new AcademicPerformance(groupName, new ArrayList<>(subjects), grades);
     }
 
-    // Все номера групп ФГОС из файла (например, чтобы показать их списком на сайте)
+    // Все номера групп из файла (чтобы показать их списком на сайте).
+    // Берём "Группу ФГОС", а если её нет — группу LXP ("2Д/24").
     public List<String> readGroups(InputStream in) throws IOException {
         TreeSet<String> groups = new TreeSet<>();
 
         try (Workbook workbook = OfficeFiles.openExcel(in, FILE_NAME)) {
-            Sheet sheet = reportSheet(workbook);
+            Sheet sheet = OfficeFiles.sheet(workbook, SHEET, FILE_NAME);
+            Row header = sheet.getRow(0);
+
+            int groupColumn = findColumn(header, GROUP_FGOS);
+            if (groupColumn == -1) {
+                groupColumn = column(header, GROUP_LXP);
+            }
 
             for (Row row : sheet) {
                 if (row.getRowNum() == 0) {
                     continue;
                 }
                 // "2Р1-НН-9.24 2П1-НН-9.24" -> две группы
-                for (String group : text(row, GROUP_FGOS).split(" ")) {
+                for (String group : text(row, groupColumn).split(" ")) {
                     if (!group.isEmpty()) {
                         groups.add(group);
                     }
@@ -106,25 +133,31 @@ public class AcademicPerformanceParser {
         return new ArrayList<>(groups);
     }
 
-    // Лист "Отчет" с проверкой заголовков нужных столбцов.
-    // Если столбцы переставили или удалили, лучше сразу сказать об этом,
-    // чем молча прочитать не те данные.
-    private Sheet reportSheet(Workbook workbook) {
-        Sheet sheet = OfficeFiles.sheet(workbook, SHEET, FILE_NAME);
-        Row header = sheet.getRow(0);
-        checkHeader(header, GROUP_FGOS, "Группа ФГОС");
-        checkHeader(header, SUBJECT_FGOS, "Дисциплина ФГОС");
-        checkHeader(header, GRADE, "Конечные баллы");
-        return sheet;
+    // Номер столбца по названию. Если столбца нет — понятная ошибка с вариантами названия
+    private int column(Row header, String[] titles) {
+        int column = findColumn(header, titles);
+        if (column == -1) {
+            throw new BadFileException("В файле " + FILE_NAME + " на листе «" + SHEET
+                    + "» нет столбца «" + String.join("» или «", titles) + "»");
+        }
+        return column;
     }
 
-    // В первой строке в столбце column должен быть заголовок, который начинается с title
-    private void checkHeader(Row header, int column, String title) {
-        if (header == null || !text(header, column).startsWith(title)) {
-            char letter = (char) ('A' + column); // 6 -> 'G'
-            throw new BadFileException("В файле " + FILE_NAME + " на листе «" + SHEET
-                    + "» нет столбца «" + title + "» (ожидаем его в столбце " + letter + ")");
+    // Ищет в строке заголовков столбец с одним из названий (регистр букв не важен).
+    // Варианты проверяем по очереди: сначала первый во всех столбцах, потом второй и т.д.
+    // Не нашли — возвращаем -1.
+    private int findColumn(Row header, String[] titles) {
+        if (header == null) {
+            return -1;
         }
+        for (String title : titles) {
+            for (int i = 0; i < header.getLastCellNum(); i++) {
+                if (text(header, i).equalsIgnoreCase(title)) {
+                    return i;
+                }
+            }
+        }
+        return -1;
     }
 
     // "4" -> 4. Если в клетке оценки не число — понятная ошибка с номером строки

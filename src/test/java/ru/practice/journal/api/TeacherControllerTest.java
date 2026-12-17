@@ -75,10 +75,11 @@ class TeacherControllerTest {
 
     @Test
     void deleteTeacher() throws Exception {
-        HttpResponse<String> response = delete("/api/teachers?fio=" + encode("Юлин А.А.")
-                + "&subject=" + encode("ОП.04 Основы алгоритмизации и программирования"));
+        // Гуськов ведёт один предмет (Юлин теперь ведёт два: у 2Р1 и у 2Д1)
+        HttpResponse<String> response = delete("/api/teachers?fio=" + encode("Гуськов Д.А.")
+                + "&subject=" + encode("МДК.05.02 Разработка кода информационных систем"));
         assertEquals(200, response.statusCode());
-        assertFalse(get("/api/teachers").body().contains("Юлин А.А."));
+        assertFalse(get("/api/teachers").body().contains("Гуськов Д.А."));
     }
 
     @Test
