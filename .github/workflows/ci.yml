@@ -20,3 +20,10 @@ jobs:
 
       - name: Собрать и прогнать тесты
         run: mvn -B clean package
+
+      - name: Сохранить отчёт о покрытии тестами (JaCoCo)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: jacoco-report
+          path: target/site/jacoco/
