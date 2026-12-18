@@ -1,5 +1,6 @@
 package ru.practice.journal.repository;
 
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import ru.practice.journal.model.Topic;
 
@@ -9,10 +10,20 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-// Тематические планы из 4 PDF, которые лежат в сервисе (src/main/resources/plans)
+// Тематические планы из 4 PDF "Комплект РП ... 54.02.01 Дизайн 2026-27" (src/test/resources/plans)
 class PlanRepositoryTest {
 
-    private final PlanRepository plans = PlanRepository.builtIn();
+    private static PlanRepository plans;
+
+    // 4 PDF читаются пару секунд, поэтому один раз на все тесты
+    @BeforeAll
+    static void readPdfs() throws Exception {
+        plans = PlanRepository.fromPdfs(List.of(
+                PlanRepositoryTest.class.getResourceAsStream("/plans/ogse-en.pdf"),
+                PlanRepositoryTest.class.getResourceAsStream("/plans/op.pdf"),
+                PlanRepositoryTest.class.getResourceAsStream("/plans/pm.pdf"),
+                PlanRepositoryTest.class.getResourceAsStream("/plans/up-pp.pdf")));
+    }
 
     private int sum(List<Topic> topics) {
         int sum = 0;
@@ -97,6 +108,7 @@ class PlanRepositoryTest {
     void unknownSubject() {
         assertTrue(plans.find("ОП.10 Численные методы", 44).isEmpty());
         assertNull(plans.findName(""));
+        assertTrue(PlanRepository.empty().find("ОП.05 История дизайна", 44).isEmpty());
     }
 
     @Test

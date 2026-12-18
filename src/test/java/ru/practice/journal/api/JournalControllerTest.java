@@ -150,11 +150,15 @@ class JournalControllerTest {
         }
     }
 
-    // Тематические планы можно не загружать: основные лежат в сервисе (PDF)
+    // Тематические планы — несколько PDF в одном поле (как при выборе нескольких файлов в браузере)
     @Test
-    void thematicPlanIsOptional() throws Exception {
+    void severalPdfPlans() throws Exception {
         HttpResponse<byte[]> response = post(new Form()
                 .file("contingent", "contingent.docx")
+                .file("thematicPlan", "plans/ogse-en.pdf")
+                .file("thematicPlan", "plans/op.pdf")
+                .file("thematicPlan", "plans/pm.pdf")
+                .file("thematicPlan", "plans/up-pp.pdf")
                 .file("fgos", "fgos_schedule.xlsx")
                 .file("academicPerformance", "academic_performance.xlsx")
                 .text("group", GROUP));
@@ -163,6 +167,18 @@ class JournalControllerTest {
         try (Workbook workbook = new XSSFWorkbook(new ByteArrayInputStream(response.body()))) {
             assertEquals(26, workbook.getNumberOfSheets());
         }
+    }
+
+    @Test
+    void withoutThematicPlanIsError() throws Exception {
+        HttpResponse<byte[]> response = post(new Form()
+                .file("contingent", "contingent.docx")
+                .file("fgos", "fgos_schedule.xlsx")
+                .file("academicPerformance", "academic_performance.xlsx")
+                .text("group", GROUP));
+
+        assertEquals(400, response.statusCode());
+        assertTrue(text(response).contains("Загрузите файл тематических планов"));
     }
 
     @Test

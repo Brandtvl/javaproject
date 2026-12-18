@@ -106,6 +106,21 @@ public class JournalGenerator {
             String group,
             String scheduleGroup
     ) throws IOException {
+        return generateWithWarnings(contingent, thematicPlan, schedule, academicPerformance,
+                group, scheduleGroup, PlanRepository.empty());
+    }
+
+    // pdfPlans — тематические планы из загруженных PDF (их может быть много, на каждый курс свои).
+    // thematicPlan — файл .docx с планами, может быть null.
+    public JournalGenerationResult generateWithWarnings(
+            InputStream contingent,
+            InputStream thematicPlan,
+            InputStream schedule,
+            InputStream academicPerformance,
+            String group,
+            String scheduleGroup,
+            PlanRepository pdfPlans
+    ) throws IOException {
         // 1. Читаем все 4 файла готовыми парсерами
         List<Student> students = new ContingentParser().parse(contingent, group);
         if (students.isEmpty()) {
@@ -118,8 +133,8 @@ public class JournalGenerator {
         List<SubjectSchedule> schedules = new FgosScheduleParser(subjects)
                 .parse(schedule, performance.getSubjects(), group, scheduleGroup);
 
-        // Тематические планы. Основные лежат в сервисе (PDF, см. PlanRepository).
-        // Файл .docx загружать необязательно: если его загрузили, его темы важнее.
+        // Тематические планы: загруженные PDF (pdfPlans) и/или .docx.
+        // Если предмет есть в docx, его темы важнее.
         Map<String, List<Topic>> plans = new HashMap<>();
         List<String> unmatched = new ArrayList<>(); // заголовки из docx, не подошедшие ни к одному предмету
         if (thematicPlan != null) {
@@ -162,8 +177,8 @@ public class JournalGenerator {
 
                 List<Topic> topics = topicsFor(plans, subject, unmatched);
                 if (topics.isEmpty()) {
-                    // В docx нет — берём из PDF в сервисе (семестр подбирается по часам ФГОС)
-                    topics = PlanRepository.builtIn().find(subject, subjectSchedule.getTotalHours());
+                    // В docx нет — берём из PDF (семестр подбирается по часам ФГОС)
+                    topics = pdfPlans.find(subject, subjectSchedule.getTotalHours());
                 }
                 List<String> lessons = ThematicPlanParser.toLessons(topics, lessonCount);
 

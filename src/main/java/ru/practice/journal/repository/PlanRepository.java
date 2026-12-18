@@ -5,32 +5,18 @@ import ru.practice.journal.parser.PdfPlanParser;
 
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.UncheckedIOException;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-// Тематические планы, которые всегда лежат в сервисе:
-// 4 PDF-комплекта рабочих программ в src/main/resources/plans/.
+// Тематические планы из PDF ("Комплект РП ... 2026-27.pdf"), которые загрузила Валентина.
 //
-// В каком из 4 файлов лежит предмет, заранее неизвестно, поэтому читаем все
-// и ищем предмет по названию. У одного предмета бывает несколько семестров —
-// берём тот, где часов ближе всего к часам из расписания ФГОС.
-//
-// Чтобы обновить планы на новый учебный год, достаточно заменить PDF в папке plans
-// (имена файлов — в списке FILES).
+// Файлов может быть сколько угодно (на каждый курс свои), в каком из них лежит предмет,
+// заранее неизвестно. Поэтому читаем все и ищем предмет по названию.
+// У одного предмета бывает несколько семестров — берём тот,
+// где часов ближе всего к часам из расписания ФГОС.
 public class PlanRepository {
-
-    static final String[] FILES = {
-            "/plans/ogse-en.pdf", // ОГСЭ и ЕН (философия, история, английский, физкультура, математика...)
-            "/plans/op.pdf",      // ОП — общепрофессиональные дисциплины
-            "/plans/pm.pdf",      // ПМ — профессиональные модули (в журнале это МДК)
-            "/plans/up-pp.pdf"    // УП и ПП — учебные и производственные практики
-    };
-
-    // Чтение 4 PDF занимает пару секунд, поэтому делаем его один раз на весь сервис
-    private static PlanRepository builtIn;
 
     // название предмета из PDF -> семестры -> темы
     private final Map<String, List<List<Topic>>> plans = new LinkedHashMap<>();
@@ -39,23 +25,18 @@ public class PlanRepository {
         this.plans.putAll(plans);
     }
 
-    // Планы из PDF внутри сервиса (читаются при первом обращении)
-    public static synchronized PlanRepository builtIn() {
-        if (builtIn == null) {
-            Map<String, List<List<Topic>>> all = new LinkedHashMap<>();
-            for (String file : FILES) {
-                try (InputStream in = PlanRepository.class.getResourceAsStream(file)) {
-                    if (in == null) {
-                        throw new IllegalStateException("В сервисе нет файла " + file);
-                    }
-                    all.putAll(new PdfPlanParser().parse(in));
-                } catch (IOException e) {
-                    throw new UncheckedIOException("Не удалось прочитать " + file, e);
-                }
-            }
-            builtIn = new PlanRepository(all);
+    // Пустой список планов (PDF не загрузили)
+    public static PlanRepository empty() {
+        return new PlanRepository(new LinkedHashMap<>());
+    }
+
+    // Читает все загруженные PDF и складывает их планы вместе
+    public static PlanRepository fromPdfs(List<InputStream> files) throws IOException {
+        Map<String, List<List<Topic>>> all = new LinkedHashMap<>();
+        for (InputStream in : files) {
+            all.putAll(new PdfPlanParser().parse(in));
         }
-        return builtIn;
+        return new PlanRepository(all);
     }
 
     // Все названия предметов, которые нашлись в PDF
