@@ -128,7 +128,8 @@ class TwoGroupsTest {
             }
         }
         assertNotNull(row);
-        assertTrue(row.getCell(2).getStringCellValue().contains("зачисление"));
+        // У Тихомирова 3-й приказ: 01.04 (два отчисления), потом его зачисление 16.04
+        assertEquals("Тихомиров Савелий Ильич 3", row.getCell(2).getStringCellValue());
 
         int dates = 0;
         while (english.getRow(9).getCell(3 + dates) != null
@@ -137,7 +138,7 @@ class TwoGroupsTest {
         }
         assertTrue(isGray(row.getCell(3)));               // 12.01 — ещё не в группе
         assertFalse(isGray(row.getCell(3 + dates - 1)));  // июнь — уже учится
-        assertEquals(2.0, row.getCell(3 + dates + 1).getNumericCellValue()); // итоговая из LXP
+        assertEquals("н/а", row.getCell(3 + dates + 1).getStringCellValue()); // в LXP 2 = не аттестован
     }
 
     private boolean isGray(Cell cell) {
