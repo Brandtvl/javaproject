@@ -114,6 +114,23 @@ class StatementGeneratorTest {
         assertEquals("Бессонов Лаврентий Дорофеевич", text(sheet, 18, 1));
     }
 
+    // Год с сайта важнее года из контингента; подпись = ФИО преподавателя; новый директор
+    @Test
+    void yearFromSiteTeacherSignatureAndDirector() throws Exception {
+        byte[] xlsx = new StatementGenerator(new SubjectRepository(), new TeacherRepository(),
+                new SpecialtyRepository()).generate(
+                file("contingent.docx"), file("fgos_schedule.xlsx"), file("academic_performance.xlsx"),
+                "2Р1-НН-9.24", null, "2026-2027");
+        Workbook book = new XSSFWorkbook(new ByteArrayInputStream(xlsx));
+        assertEquals("Учебный год: 2026-2027", text(book.getSheetAt(0), 8, 1));
+
+        Sheet sheet = book.getSheet("Психология общения");
+        assertEquals("Зачетно-экзаменационная ведомость за 2 семестр 2026-2027 уч.г.", text(sheet, 5, 0));
+        assertEquals("Курицына К.Е.", text(sheet, 18, 4)); // подпись у первого студента
+        int director = findRow(sheet, "Директор");
+        assertEquals("Умилин Г.В.", text(sheet, director, 4));
+    }
+
     @Test
     void designGroupGetsDesignSpecialty() throws Exception {
         Sheet summary = generate("2Д1-НН-9.24").getSheetAt(0);
