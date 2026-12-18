@@ -325,7 +325,9 @@ class JournalControllerTest {
                 names.add(entry.getName());
             }
         }
-        assertEquals(List.of("Журнал 2Д1-НН-9.24.xlsx", "Журнал 2Р1-НН-9.24.xlsx"), names);
+        // На каждую группу — журнал и зачётные ведомости
+        assertEquals(List.of("Журнал 2Д1-НН-9.24.xlsx", "Ведомости 2Д1-НН-9.24.xlsx",
+                "Журнал 2Р1-НН-9.24.xlsx", "Ведомости 2Р1-НН-9.24.xlsx"), names);
 
         // 2П1 есть в успеваемости (студенты двух групп), но нет в контингенте — пропущена
         String warnings = new String(Base64.getDecoder().decode(

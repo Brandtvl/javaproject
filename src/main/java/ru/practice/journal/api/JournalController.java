@@ -5,6 +5,7 @@ import io.javalin.http.UploadedFile;
 import ru.practice.journal.excel.JournalException;
 import ru.practice.journal.excel.JournalGenerator;
 import ru.practice.journal.excel.JournalGenerationResult;
+import ru.practice.journal.excel.StatementGenerator;
 import ru.practice.journal.parser.AcademicPerformanceParser;
 import ru.practice.journal.parser.BadFileException;
 import ru.practice.journal.repository.PlanRepository;
@@ -30,14 +31,20 @@ public class JournalController {
 
     private final JournalGenerator generator;
     private final PlanFileStorage storage; // тематические планы на сервере (может быть null)
+    private final StatementGenerator statements; // зачётные ведомости для ZIP (может быть null)
 
     public JournalController(JournalGenerator generator) {
         this(generator, null);
     }
 
     public JournalController(JournalGenerator generator, PlanFileStorage storage) {
+        this(generator, storage, null);
+    }
+
+    public JournalController(JournalGenerator generator, PlanFileStorage storage, StatementGenerator statements) {
         this.generator = generator;
         this.storage = storage;
+        this.statements = statements;
     }
 
     // POST /api/journal — собрать журнал и отдать файл .xlsx.
@@ -162,6 +169,19 @@ public class JournalController {
                     zip.write(xlsx);
                     zip.closeEntry();
                     journals++;
+
+                    // Рядом с журналом кладём зачётные ведомости этой группы
+                    if (statements != null) {
+                        try {
+                            byte[] statementXlsx = statements.generate(new ByteArrayInputStream(c),
+                                    new ByteArrayInputStream(f), new ByteArrayInputStream(a), group, null);
+                            zip.putNextEntry(new ZipEntry("Ведомости " + group.replace("/", "-") + ".xlsx"));
+                            zip.write(statementXlsx);
+                            zip.closeEntry();
+                        } catch (JournalException | BadFileException e) {
+                            warnings.add(group + " (ведомости): " + e.getMessage());
+                        }
+                    }
                 }
             }
         } catch (BadFileException e) {

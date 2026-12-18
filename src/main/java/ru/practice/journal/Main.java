@@ -72,15 +72,17 @@ public class Main {
 
         // Сборка журнала берёт ФИО преподавателей и названия предметов из справочников
         // и тематические планы с сервера, если в форме их не загрузили
-        JournalController journal = new JournalController(
-                new JournalGenerator(subjectRepository, teacherRepository), planStorage);
-        app.post("/api/journal", journal::generate);
-        app.post("/api/journals", journal::generateAll); // все группы сразу, ZIP
-
         // Зачётные ведомости: те же файлы, кроме тематических планов
         StatementGenerator statementGenerator =
                 new StatementGenerator(subjectRepository, teacherRepository, new SpecialtyRepository());
         app.post("/api/statements", new StatementController(statementGenerator)::generate);
+
+        // В ZIP на все группы кладём и журналы, и ведомости
+        JournalController journal = new JournalController(
+                new JournalGenerator(subjectRepository, teacherRepository), planStorage, statementGenerator);
+        app.post("/api/journal", journal::generate);
+        app.post("/api/journals", journal::generateAll); // все группы сразу, ZIP
+
         // Тематические планы на сервере: список, загрузка (замена), удаление
         PlanController plans = new PlanController(planStorage);
         app.get("/api/plans", plans::getAll);
