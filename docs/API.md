@@ -414,7 +414,7 @@ document.getElementById('journalForm').addEventListener('submit', async (event) 
 ## POST /api/journals ✅
 
 Журналы на **все** группы из файла успеваемости за один раз. Отдаёт архив `.zip`,
-внутри `Журнал <группа>.xlsx` на каждую группу.
+внутри `Журнал <группа>.xlsx` и `Ведомости <группа>.xlsx` на каждую группу.
 
 Тело запроса — те же 4 файла, что и у `/api/journal` (`contingent`, `thematicPlan`, `fgos`,
 `academicPerformance`). Поле `group` не нужно.
@@ -444,7 +444,7 @@ if (warnings) {
 | `Не получилось собрать ни одного журнала. <причины>` | ни одна группа не собралась            |
 | ошибки про пустой / битый файл, как у `/api/journal` | файл не тот                            |
 
-Готовый пример: кнопка «Журналы на все группы (ZIP)» в `src/main/resources/public/index.html`.
+Готовый пример: кнопка «Журналы и ведомости на все группы (ZIP)» в `src/main/resources/public/index.html`.
 
 ---
 

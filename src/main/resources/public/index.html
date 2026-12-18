@@ -48,7 +48,7 @@
                     <p class="hint">Как группа подписана в недельной сетке расписания ФГОС. Оставьте пустым, если даты группы есть на листе «Расписание общее».</p>
                 </div>
                 <button type="submit" id="journalBtn">Сформировать журнал</button>
-                <button type="button" id="allJournalsBtn">Журналы на все группы (ZIP)</button>
+                <button type="button" id="allJournalsBtn">Журналы и ведомости на все группы (ZIP)</button>
                 <button type="button" id="statementsBtn">Зачётные ведомости</button>
                 <p class="hint">Для ведомостей тематические планы не нужны: хватит контингента, расписания ФГОС и успеваемости.</p>
                 <p id="journalMessage" class="message"></p>
@@ -143,7 +143,7 @@
             link.click();
             URL.revokeObjectURL(link.href);
 
-            message.textContent = 'Готово, архив с журналами скачан.';
+            message.textContent = 'Готово, архив с журналами и ведомостями скачан.';
             if (warnings) {
                 const text = new TextDecoder().decode(Uint8Array.from(atob(warnings), ch => ch.charCodeAt(0)));
                 message.textContent += ' Пропущено: ' + text;

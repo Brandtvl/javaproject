@@ -155,7 +155,7 @@ class JournalE2ETest {
         }
     }
 
-    // Сценарий 3. Кнопка "Журналы на все группы (ZIP)" -> архив с журналом на каждую группу
+    // Сценарий 3. Кнопка "Журналы и ведомости на все группы (ZIP)" -> архив с журналом и ведомостями на каждую группу
     @Test
     void zipWithAllGroups() throws Exception {
         open("index.html");
@@ -172,11 +172,12 @@ class JournalE2ETest {
                 names.add(entry.getName());
             }
         }
-        assertEquals(List.of("Журнал 2Д1-НН-9.24.xlsx", "Журнал 2Р1-НН-9.24.xlsx"), names);
+        assertEquals(List.of("Журнал 2Д1-НН-9.24.xlsx", "Ведомости 2Д1-НН-9.24.xlsx",
+                "Журнал 2Р1-НН-9.24.xlsx", "Ведомости 2Р1-НН-9.24.xlsx"), names);
 
         // Группа 2П1 есть только в успеваемости, её нет в контингенте: сайт говорит, что пропустил её
         Locator message = page.locator("#journalMessage");
-        assertThat(message).containsText("Готово, архив с журналами скачан.");
+        assertThat(message).containsText("Готово, архив с журналами и ведомостями скачан.");
         assertThat(message).containsText("Пропущено");
         assertThat(message).containsText("2П1-НН-9.24");
     }
