@@ -6,10 +6,13 @@ import io.javalin.Javalin;
 import io.javalin.config.SizeUnit;
 import ru.practice.journal.api.HealthController;
 import ru.practice.journal.api.JournalController;
+import ru.practice.journal.api.StatementController;
 import ru.practice.journal.api.PlanController;
 import ru.practice.journal.api.SubjectController;
 import ru.practice.journal.api.TeacherController;
 import ru.practice.journal.excel.JournalGenerator;
+import ru.practice.journal.excel.StatementGenerator;
+import ru.practice.journal.repository.SpecialtyRepository;
 import ru.practice.journal.repository.SubjectRepository;
 import ru.practice.journal.repository.TeacherRepository;
 import ru.practice.journal.storage.PlanFileStorage;
@@ -74,6 +77,10 @@ public class Main {
         app.post("/api/journal", journal::generate);
         app.post("/api/journals", journal::generateAll); // все группы сразу, ZIP
 
+        // Зачётные ведомости: те же файлы, кроме тематических планов
+        StatementGenerator statementGenerator =
+                new StatementGenerator(subjectRepository, teacherRepository, new SpecialtyRepository());
+        app.post("/api/statements", new StatementController(statementGenerator)::generate);
         // Тематические планы на сервере: список, загрузка (замена), удаление
         PlanController plans = new PlanController(planStorage);
         app.get("/api/plans", plans::getAll);

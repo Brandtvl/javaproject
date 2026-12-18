@@ -122,6 +122,29 @@ class JournalControllerTest {
         return new String(response.body(), StandardCharsets.UTF_8);
     }
 
+    // Зачётные ведомости: тематические планы не нужны
+    @Test
+    void generateStatements() throws Exception {
+        HttpResponse<byte[]> response = post("/api/statements", new Form()
+                .file("contingent", "contingent.docx")
+                .file("fgos", "fgos_schedule.xlsx")
+                .file("academicPerformance", "academic_performance.xlsx")
+                .text("group", GROUP));
+
+        assertEquals(200, response.statusCode());
+        assertTrue(response.headers().firstValue("Content-Disposition").orElse("").contains("statements.xlsx"));
+        try (Workbook book = new XSSFWorkbook(new ByteArrayInputStream(response.body()))) {
+            assertEquals("Сводная ведомость", book.getSheetAt(0).getSheetName());
+        }
+    }
+
+    @Test
+    void statementsWithoutFilesIsError() throws Exception {
+        HttpResponse<byte[]> response = post("/api/statements", new Form().text("group", GROUP));
+        assertEquals(400, response.statusCode());
+        assertTrue(text(response).contains("контингент"));
+    }
+
     @Test
     void generateJournalFromRealFiles() throws Exception {
         HttpResponse<byte[]> response = post(new Form()
