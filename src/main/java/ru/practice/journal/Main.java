@@ -7,6 +7,7 @@ import io.javalin.config.SizeUnit;
 import ru.practice.journal.api.HealthController;
 import ru.practice.journal.api.JournalController;
 import ru.practice.journal.api.StatementController;
+import ru.practice.journal.api.PlanController;
 import ru.practice.journal.api.SubjectController;
 import ru.practice.journal.api.TeacherController;
 import ru.practice.journal.excel.JournalGenerator;
@@ -14,6 +15,7 @@ import ru.practice.journal.excel.StatementGenerator;
 import ru.practice.journal.repository.SpecialtyRepository;
 import ru.practice.journal.repository.SubjectRepository;
 import ru.practice.journal.repository.TeacherRepository;
+import ru.practice.journal.storage.PlanFileStorage;
 
 public class Main {
 
@@ -32,6 +34,12 @@ public class Main {
 
     // Отдельный метод, чтобы в тестах можно было запустить сервер на свободном порту
     public static Javalin createApp() {
+        // Папка с тематическими планами: переменная окружения PLANS_DIR, иначе ./plans
+        return createApp(PlanFileStorage.fromEnvironment());
+    }
+
+    // В тестах можно передать свою (временную) папку для тематических планов
+    public static Javalin createApp(PlanFileStorage planStorage) {
         Javalin app = Javalin.create(config -> {
             // Файлы фронта лежат в src/main/resources/public
             config.staticFiles.add("/public");
@@ -63,7 +71,9 @@ public class Main {
         app.delete("/api/subjects", subjects::delete);
 
         // Сборка журнала берёт ФИО преподавателей и названия предметов из справочников
-        JournalController journal = new JournalController(new JournalGenerator(subjectRepository, teacherRepository));
+        // и тематические планы с сервера, если в форме их не загрузили
+        JournalController journal = new JournalController(
+                new JournalGenerator(subjectRepository, teacherRepository), planStorage);
         app.post("/api/journal", journal::generate);
         app.post("/api/journals", journal::generateAll); // все группы сразу, ZIP
 
@@ -71,6 +81,11 @@ public class Main {
         StatementGenerator statementGenerator =
                 new StatementGenerator(subjectRepository, teacherRepository, new SpecialtyRepository());
         app.post("/api/statements", new StatementController(statementGenerator)::generate);
+        // Тематические планы на сервере: список, загрузка (замена), удаление
+        PlanController plans = new PlanController(planStorage);
+        app.get("/api/plans", plans::getAll);
+        app.post("/api/plans", plans::upload);
+        app.delete("/api/plans", plans::delete);
 
         return app;
     }

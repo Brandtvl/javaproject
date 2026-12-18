@@ -8,6 +8,7 @@ import ru.practice.journal.excel.JournalGenerationResult;
 import ru.practice.journal.parser.AcademicPerformanceParser;
 import ru.practice.journal.parser.BadFileException;
 import ru.practice.journal.repository.PlanRepository;
+import ru.practice.journal.storage.PlanFileStorage;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -17,6 +18,7 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Base64;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.zip.ZipEntry;
@@ -27,9 +29,15 @@ public class JournalController {
     private static final String XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 
     private final JournalGenerator generator;
+    private final PlanFileStorage storage; // тематические планы на сервере (может быть null)
 
     public JournalController(JournalGenerator generator) {
+        this(generator, null);
+    }
+
+    public JournalController(JournalGenerator generator, PlanFileStorage storage) {
         this.generator = generator;
+        this.storage = storage;
     }
 
     // POST /api/journal — собрать журнал и отдать файл .xlsx.
@@ -70,7 +78,7 @@ public class JournalController {
              InputStream a = academicPerformance.content()) {
             ThematicPlans plans = readThematicPlans(ctx);
             if (plans.docx == null && plans.pdf.getSubjects().isEmpty()) {
-                error(ctx, "Загрузите файл тематических планов");
+                error(ctx, "Загрузите файл тематических планов (или добавьте планы на сервер в блоке «Тематические планы на сервере»)");
                 return;
             }
             result = generator.generateWithWarnings(c, docxStream(plans), f, a, group, scheduleGroup, plans.pdf);
@@ -130,7 +138,7 @@ public class JournalController {
             byte[] c = contingent.content().readAllBytes();
             ThematicPlans plans = readThematicPlans(ctx); // PDF читаем один раз на все группы
             if (plans.docx == null && plans.pdf.getSubjects().isEmpty()) {
-                error(ctx, "Загрузите файл тематических планов");
+                error(ctx, "Загрузите файл тематических планов (или добавьте планы на сервер в блоке «Тематические планы на сервере»)");
                 return;
             }
             byte[] f = fgos.content().readAllBytes();
@@ -181,6 +189,7 @@ public class JournalController {
 
     // Тематические планы из поля thematicPlan. Файлов можно выбрать сколько угодно:
     // все .pdf ("Комплект РП ...") читаем вместе, .docx (старый формат) — один.
+    // Если в форме файлов нет, берём файлы, которые хранятся на сервере.
     private static class ThematicPlans {
         PlanRepository pdf;
         byte[] docx; // null, если docx не загрузили
@@ -189,12 +198,22 @@ public class JournalController {
     private ThematicPlans readThematicPlans(Context ctx) throws IOException {
         List<InputStream> pdfFiles = new ArrayList<>();
         ThematicPlans plans = new ThematicPlans();
+        // имя файла -> содержимое
+        Map<String, byte[]> files = new LinkedHashMap<>();
         for (UploadedFile file : ctx.uploadedFiles("thematicPlan")) {
-            byte[] bytes = file.content().readAllBytes();
-            if (file.filename().toLowerCase().endsWith(".pdf")) {
-                pdfFiles.add(new ByteArrayInputStream(bytes));
+            files.put(file.filename(), file.content().readAllBytes());
+        }
+        if (files.isEmpty() && storage != null) {
+            for (PlanFileStorage.PlanFile file : storage.list()) {
+                files.put(file.name(), storage.read(file.name()));
+            }
+        }
+
+        for (Map.Entry<String, byte[]> file : files.entrySet()) {
+            if (file.getKey().toLowerCase().endsWith(".pdf")) {
+                pdfFiles.add(new ByteArrayInputStream(file.getValue()));
             } else {
-                plans.docx = bytes;
+                plans.docx = file.getValue();
             }
         }
         plans.pdf = PlanRepository.fromPdfs(pdfFiles);

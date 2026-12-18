@@ -13,6 +13,10 @@ WorkingDirectory=/opt/journal
 
 # Порт сервиса. 8080 на серверах с ISPmanager часто занят Apache, поэтому 8765
 Environment=PORT=8765
+# Папка, где хранятся тематические планы, загруженные через сайт
+Environment=PLANS_DIR=/opt/journal/plans
+# Чтобы файлы с русскими именами («Комплект РП ...pdf») сохранялись без ошибок
+Environment=LANG=C.UTF-8
 
 # Команда запуска. -Xmx512m: не больше 512 МБ памяти для Java
 ExecStart=/usr/bin/java -Xmx512m -jar /opt/journal/journal.jar
