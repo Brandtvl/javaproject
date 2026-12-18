@@ -128,7 +128,7 @@ class StatementGeneratorTest {
         assertEquals("Зачетно-экзаменационная ведомость за 2 семестр 2026-2027 уч.г.", text(sheet, 5, 0));
         assertEquals("Курицына К.Е.", text(sheet, 18, 4)); // подпись у первого студента
         int director = findRow(sheet, "Директор");
-        assertEquals("Умилин Г.В.", text(sheet, director, 4));
+        assertEquals("Умилина Г.В.", text(sheet, director, 4));
     }
 
     @Test
