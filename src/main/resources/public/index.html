@@ -25,8 +25,9 @@
                     <input type="file" name="contingent" accept=".docx" required>
                 </div>
                 <div>
-                    <label>Тематические планы (.pdf или .docx, можно выбрать несколько файлов)</label>
-                    <input type="file" name="thematicPlan" accept=".pdf,.docx" multiple required>
+                    <label>Тематические планы (.pdf или .docx, необязательно)</label>
+                    <input type="file" name="thematicPlan" accept=".pdf,.docx" multiple>
+                    <p class="hint">Если не выбрать файлы, возьмутся планы, сохранённые на сервере (блок ниже).</p>
                 </div>
                 <div>
                     <label>Расписание ФГОС (.xlsx)</label>
@@ -49,6 +50,20 @@
                 <button type="submit" id="journalBtn">Сформировать журнал</button>
                 <button type="button" id="allJournalsBtn">Журналы на все группы (ZIP)</button>
                 <p id="journalMessage" class="message"></p>
+            </form>
+        </div>
+
+        <div class="card">
+            <h2>Тематические планы на сервере</h2>
+            <p class="hint">Эти файлы хранятся на сервере и используются для всех журналов. Чтобы заменить план, загрузите файл с тем же именем.</p>
+            <ul id="planList"></ul>
+            <form id="plansForm">
+                <div>
+                    <label>Добавить или заменить (.pdf или .docx, можно несколько)</label>
+                    <input type="file" name="files" accept=".pdf,.docx" multiple required>
+                </div>
+                <button type="submit" id="plansBtn">Загрузить на сервер</button>
+                <p id="plansMessage" class="message"></p>
             </form>
         </div>
 
@@ -134,6 +149,52 @@
             message.className = 'message success';
             btn.disabled = false;
         });
+
+        // Тематические планы на сервере: список с кнопками «Удалить»
+        async function loadPlans() {
+            const list = document.getElementById('planList');
+            const response = await fetch('/api/plans');
+            const files = await response.json();
+            list.innerHTML = '';
+            if (files.length === 0) {
+                list.innerHTML = '<li>Пока нет ни одного файла</li>';
+                return;
+            }
+            for (const file of files) {
+                const item = document.createElement('li');
+                item.textContent = file.name + ' (' + Math.round(file.size / 1024) + ' КБ) ';
+                const del = document.createElement('button');
+                del.type = 'button';
+                del.textContent = 'Удалить';
+                del.addEventListener('click', async () => {
+                    if (!confirm('Удалить ' + file.name + '?')) {
+                        return;
+                    }
+                    await fetch('/api/plans?name=' + encodeURIComponent(file.name), { method: 'DELETE' });
+                    loadPlans();
+                });
+                item.appendChild(del);
+                list.appendChild(item);
+            }
+        }
+
+        document.getElementById('plansForm').addEventListener('submit', async (event) => {
+            event.preventDefault();
+            const message = document.getElementById('plansMessage');
+            const response = await fetch('/api/plans', { method: 'POST', body: new FormData(event.target) });
+            const error = await getError(response);
+            if (error) {
+                message.textContent = error;
+                message.className = 'message error';
+                return;
+            }
+            message.textContent = 'Файлы сохранены на сервере.';
+            message.className = 'message success';
+            event.target.reset();
+            loadPlans();
+        });
+
+        loadPlans();
 
         document.getElementById('groupsForm').addEventListener('submit', async (e) => {
             e.preventDefault();
