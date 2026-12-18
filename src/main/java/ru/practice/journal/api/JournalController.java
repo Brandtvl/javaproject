@@ -48,10 +48,7 @@ public class JournalController {
             error(ctx, "Загрузите файл контингента");
             return;
         }
-        if (thematicPlan == null) {
-            error(ctx, "Загрузите файл тематических планов");
-            return;
-        }
+        // Тематические планы (thematicPlan) необязательны: основные планы лежат в самом сервисе
         if (fgos == null) {
             error(ctx, "Загрузите файл расписания ФГОС");
             return;
@@ -66,10 +63,10 @@ public class JournalController {
         }
         group = group.trim();
 
-        // 3. Собираем журнал. try (...) сам закроет все 4 файла после работы
+        // 3. Собираем журнал. try (...) сам закроет все файлы после работы
         JournalGenerationResult result;
         try (InputStream c = contingent.content();
-             InputStream t = thematicPlan.content();
+             InputStream t = thematicPlan == null ? null : thematicPlan.content();
              InputStream f = fgos.content();
              InputStream a = academicPerformance.content()) {
             result = generator.generateWithWarnings(c, t, f, a, group, scheduleGroup);
@@ -116,8 +113,8 @@ public class JournalController {
         UploadedFile thematicPlan = ctx.uploadedFile("thematicPlan");
         UploadedFile fgos = ctx.uploadedFile("fgos");
         UploadedFile academicPerformance = ctx.uploadedFile("academicPerformance");
-        if (contingent == null || thematicPlan == null || fgos == null || academicPerformance == null) {
-            error(ctx, "Загрузите все 4 файла");
+        if (contingent == null || fgos == null || academicPerformance == null) {
+            error(ctx, "Загрузите файлы контингента, расписания ФГОС и успеваемости");
             return;
         }
 
@@ -128,7 +125,7 @@ public class JournalController {
         try {
             // Файлы читаем в память один раз: для каждой группы нужен новый поток из тех же байтов
             byte[] c = contingent.content().readAllBytes();
-            byte[] t = thematicPlan.content().readAllBytes();
+            byte[] t = thematicPlan == null ? null : thematicPlan.content().readAllBytes();
             byte[] f = fgos.content().readAllBytes();
             byte[] a = academicPerformance.content().readAllBytes();
 
@@ -139,7 +136,7 @@ public class JournalController {
                     byte[] xlsx;
                     try {
                         xlsx = generator.generateWithWarnings(
-                                new ByteArrayInputStream(c), new ByteArrayInputStream(t),
+                                new ByteArrayInputStream(c), t == null ? null : new ByteArrayInputStream(t),
                                 new ByteArrayInputStream(f), new ByteArrayInputStream(a), group, null
                         ).getXlsx();
                     } catch (JournalException | BadFileException e) {

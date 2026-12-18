@@ -22,6 +22,7 @@ import ru.practice.journal.parser.AcademicPerformanceParser;
 import ru.practice.journal.parser.ContingentParser;
 import ru.practice.journal.parser.FgosScheduleParser;
 import ru.practice.journal.parser.ThematicPlanParser;
+import ru.practice.journal.repository.PlanRepository;
 import ru.practice.journal.repository.SubjectRepository;
 import ru.practice.journal.repository.TeacherRepository;
 
@@ -31,6 +32,7 @@ import java.io.InputStream;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -100,21 +102,26 @@ public class JournalGenerator {
             // Скорее всего группу ввели с ошибкой
             throw new JournalException("В файле контингента нет студентов группы " + group);
         }
-        ThematicPlanParser thematicParser = new ThematicPlanParser(subjects);
-        Map<String, List<Topic>> plans = thematicParser.parse(thematicPlan);
         AcademicPerformance performance = new AcademicPerformanceParser().parse(academicPerformance, group);
         // В расписании может быть несколько групп: нужный блок учебного плана
         // выбираем по предметам группы из успеваемости
         List<SubjectSchedule> schedules = new FgosScheduleParser(subjects)
                 .parse(schedule, performance.getSubjects(), group, scheduleGroup);
 
-        // Заголовки тематических планов, которые не подошли ни к одному предмету журнала
-        List<String> unmatched = thematicParser.getUnmatchedSubjects();
+        // Тематические планы. Основные лежат в сервисе (PDF, см. PlanRepository).
+        // Файл .docx загружать необязательно: если его загрузили, его темы важнее.
+        Map<String, List<Topic>> plans = new HashMap<>();
+        List<String> unmatched = new ArrayList<>(); // заголовки из docx, не подошедшие ни к одному предмету
+        if (thematicPlan != null) {
+            ThematicPlanParser thematicParser = new ThematicPlanParser(subjects);
+            thematicParser.parse(thematicPlan);
+            unmatched = thematicParser.getUnmatchedSubjects();
 
-        // В файле тематических планов могут быть разделы разных групп.
-        // Берём раздел, где нашлось больше всего предметов нашей группы.
-        plans = chooseSection(thematicParser.getSections(), schedules);
-        unmatched.retainAll(plans.keySet()); // предупреждаем только про раздел нашей группы
+            // В файле тематических планов могут быть разделы разных групп.
+            // Берём раздел, где нашлось больше всего предметов нашей группы.
+            plans = chooseSection(thematicParser.getSections(), schedules);
+            unmatched.retainAll(plans.keySet()); // предупреждаем только про раздел нашей группы
+        }
 
         // 2. Собираем книгу: по два листа на каждый предмет
         try (Workbook workbook = new XSSFWorkbook()) {
@@ -140,6 +147,10 @@ public class JournalGenerator {
                 List<LocalDate> lessonDates = dates.subList(0, lessonCount);
 
                 List<Topic> topics = topicsFor(plans, subject, unmatched);
+                if (topics.isEmpty()) {
+                    // В docx нет — берём из PDF в сервисе (семестр подбирается по часам ФГОС)
+                    topics = PlanRepository.builtIn().find(subject, subjectSchedule.getTotalHours());
+                }
                 List<String> lessons = ThematicPlanParser.toLessons(topics, lessonCount);
 
                 // ФИО с инициалами из справочника; если там нет — фамилия из расписания

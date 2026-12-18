@@ -150,6 +150,21 @@ class JournalControllerTest {
         }
     }
 
+    // Тематические планы можно не загружать: основные лежат в сервисе (PDF)
+    @Test
+    void thematicPlanIsOptional() throws Exception {
+        HttpResponse<byte[]> response = post(new Form()
+                .file("contingent", "contingent.docx")
+                .file("fgos", "fgos_schedule.xlsx")
+                .file("academicPerformance", "academic_performance.xlsx")
+                .text("group", GROUP));
+
+        assertEquals(200, response.statusCode());
+        try (Workbook workbook = new XSSFWorkbook(new ByteArrayInputStream(response.body()))) {
+            assertEquals(26, workbook.getNumberOfSheets());
+        }
+    }
+
     @Test
     void withoutContingentIsError() throws Exception {
         HttpResponse<byte[]> response = post(new Form()
