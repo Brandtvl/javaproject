@@ -48,6 +48,8 @@
                 </div>
                 <button type="submit" id="journalBtn">Сформировать журнал</button>
                 <button type="button" id="allJournalsBtn">Журналы на все группы (ZIP)</button>
+                <button type="button" id="statementsBtn">Зачётные ведомости</button>
+                <p class="hint">Для ведомостей тематические планы не нужны: хватит контингента, расписания ФГОС и успеваемости.</p>
                 <p id="journalMessage" class="message"></p>
             </form>
         </div>
@@ -131,6 +133,37 @@
                 const text = new TextDecoder().decode(Uint8Array.from(atob(warnings), ch => ch.charCodeAt(0)));
                 message.textContent += ' Пропущено: ' + text;
             }
+            message.className = 'message success';
+            btn.disabled = false;
+        });
+
+        // Зачётные ведомости группы: те же файлы, кроме тематических планов
+        document.getElementById('statementsBtn').addEventListener('click', async () => {
+            const form = document.getElementById('journalForm');
+            const message = document.getElementById('journalMessage');
+            const btn = document.getElementById('statementsBtn');
+            message.textContent = 'Собираем ведомости...';
+            message.className = 'message';
+            btn.disabled = true;
+
+            const formData = new FormData(form);
+            const response = await fetch('/api/statements', { method: 'POST', body: formData });
+            const error = await getError(response);
+            if (error) {
+                message.textContent = error;
+                message.className = 'message error';
+                btn.disabled = false;
+                return;
+            }
+
+            const blob = await response.blob();
+            const link = document.createElement('a');
+            link.href = URL.createObjectURL(blob);
+            link.download = 'Ведомости ' + formData.get('group') + '.xlsx';
+            link.click();
+            URL.revokeObjectURL(link.href);
+
+            message.textContent = 'Готово, файл ведомостей скачан.';
             message.className = 'message success';
             btn.disabled = false;
         });

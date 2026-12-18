@@ -2,6 +2,7 @@ package ru.practice.journal.parser;
 
 import org.apache.poi.xwpf.usermodel.XWPFDocument;
 import org.apache.poi.xwpf.usermodel.XWPFParagraph;
+import ru.practice.journal.model.GroupInfo;
 import ru.practice.journal.model.Student;
 
 import java.io.IOException;
@@ -61,6 +62,38 @@ public class ContingentParser {
         }
 
         return students;
+    }
+
+    // Семестр: "2 семестр 25-26"
+    private static final Pattern SEMESTER = Pattern.compile("(\\d)\\s*семестр\\s*(\\d{2})-\\d{2}");
+
+    // Курс: "... 2Р1-НН-9.24 - 2 курс на базе 9 класса"
+    private static final Pattern COURSE = Pattern.compile("(\\d)\\s*курс");
+
+    // Семестр, учебный год и курс группы — для шапки зачётной ведомости.
+    // Если курса в файле нет, берём первую цифру номера группы ("2Р1-..." -> 2).
+    public GroupInfo readGroupInfo(InputStream in, String groupName) throws IOException {
+        int semester = 0;
+        int yearStart = 0;
+        int course = 0;
+        try (XWPFDocument doc = OfficeFiles.openWord(in, "контингента")) {
+            for (XWPFParagraph paragraph : doc.getParagraphs()) {
+                String text = paragraph.getText().trim();
+                Matcher sem = SEMESTER.matcher(text);
+                if (semester == 0 && sem.find()) {
+                    semester = Integer.parseInt(sem.group(1));
+                    yearStart = 2000 + Integer.parseInt(sem.group(2));
+                }
+                Matcher c = COURSE.matcher(text);
+                if (text.startsWith("Группа для журнала") && text.contains(groupName) && c.find()) {
+                    course = Integer.parseInt(c.group(1));
+                }
+            }
+        }
+        if (course == 0 && !groupName.isEmpty() && Character.isDigit(groupName.charAt(0))) {
+            course = groupName.charAt(0) - '0';
+        }
+        return new GroupInfo(semester, yearStart, course);
     }
 
     // Разбирает одну строку: "ФИО" или "ФИО - приказ ..."
