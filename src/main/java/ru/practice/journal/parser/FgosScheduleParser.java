@@ -52,6 +52,7 @@ public class FgosScheduleParser {
     private static final int PLAN_SUBJECT = 0;
     private static final int PLAN_HOURS = 1;
     private static final int PLAN_HOURS_PER_WEEK = 2;
+    private static final int PLAN_CONTROL = 3; // D: форма аттестации ("экз 6ч + 2ч конс", "дифзачет", "контр")
 
     // Лист "Расписание общее"
     private static final int DATE = 2;
@@ -125,7 +126,9 @@ public class FgosScheduleParser {
                 }
                 String name = text(row, PLAN_SUBJECT);
                 int hours = (int) row.getCell(PLAN_HOURS).getNumericCellValue();
-                current.add(new SubjectSchedule(name, hours));
+                SubjectSchedule subject = new SubjectSchedule(name, hours);
+                subject.setControlForm(text(row, PLAN_CONTROL));
+                current.add(subject);
             }
         }
         return plans;

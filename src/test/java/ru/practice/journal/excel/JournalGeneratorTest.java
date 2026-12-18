@@ -96,9 +96,9 @@ class JournalGeneratorTest {
     void studentWithOrderIsGrayFromOrderDate() {
         Sheet sheet = journal.getSheet("Ж ОГСЭ.03 Психология общения");
 
-        // Верещагин — 2-й в списке (строка 12), приказ о переводе от 01.04.2026
-        assertTrue(cell(sheet, 12, 3).getStringCellValue().startsWith("Верещагин Пантелеймон Прокофьевич (перевод"));
-        assertTrue(cell(sheet, 12, 3).getStringCellValue().contains("от 01.04.2026"));
+        // Верещагин — 2-й в списке (строка 12), приказ о переводе от 01.04.2026.
+        // Рядом с ФИО только номер приказа, сам приказ — внизу листа
+        assertEquals("Верещагин Пантелеймон Прокофьевич 1", cell(sheet, 12, 3).getStringCellValue());
 
         // 27.03.2026 (столбец N = 14) — ещё белая, 03.04.2026 (столбец O = 15) — уже серая
         assertEquals(FillPatternType.NO_FILL, cell(sheet, 12, 14).getCellStyle().getFillPattern());
@@ -117,8 +117,18 @@ class JournalGeneratorTest {
         int lastColumn = sheet.getRow(9).getLastCellNum(); // столбец "Итоговая оценка"
         assertEquals(5, (int) cell(sheet, 18, lastColumn).getNumericCellValue());
 
-        // Текущие оценки не заполняем
-        assertEquals("", cell(sheet, 18, 4).toString());
+        // Текущие оценки: несколько штук, среднее = итоговой
+        double sum = 0;
+        int count = 0;
+        for (int column = 4; column < lastColumn - 1; column++) {
+            Cell c = cell(sheet, 18, column);
+            if (c != null && c.getCellType() == org.apache.poi.ss.usermodel.CellType.NUMERIC) {
+                sum += c.getNumericCellValue();
+                count++;
+            }
+        }
+        assertTrue(count > 0);
+        assertEquals(5.0, sum / count);
     }
 
     @Test
