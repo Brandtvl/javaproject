@@ -23,6 +23,7 @@ import ru.practice.journal.parser.AcademicPerformanceParser;
 import ru.practice.journal.parser.ContingentParser;
 import ru.practice.journal.parser.FgosScheduleParser;
 import ru.practice.journal.parser.ThematicPlanParser;
+import ru.practice.journal.repository.PlanRepository;
 import ru.practice.journal.repository.SubjectRepository;
 import ru.practice.journal.repository.TeacherRepository;
 
@@ -34,6 +35,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
@@ -104,27 +106,47 @@ public class JournalGenerator {
             String group,
             String scheduleGroup
     ) throws IOException {
+        return generateWithWarnings(contingent, thematicPlan, schedule, academicPerformance,
+                group, scheduleGroup, PlanRepository.empty());
+    }
+
+    // pdfPlans — тематические планы из загруженных PDF (их может быть много, на каждый курс свои).
+    // thematicPlan — файл .docx с планами, может быть null.
+    public JournalGenerationResult generateWithWarnings(
+            InputStream contingent,
+            InputStream thematicPlan,
+            InputStream schedule,
+            InputStream academicPerformance,
+            String group,
+            String scheduleGroup,
+            PlanRepository pdfPlans
+    ) throws IOException {
         // 1. Читаем все 4 файла готовыми парсерами
         List<Student> students = new ContingentParser().parse(contingent, group);
         if (students.isEmpty()) {
             // Скорее всего группу ввели с ошибкой
             throw new JournalException("В файле контингента нет студентов группы " + group);
         }
-        ThematicPlanParser thematicParser = new ThematicPlanParser(subjects);
-        Map<String, List<Topic>> plans = thematicParser.parse(thematicPlan);
         AcademicPerformance performance = new AcademicPerformanceParser(subjects).parse(academicPerformance, group);
         // В расписании может быть несколько групп: нужный блок учебного плана
         // выбираем по предметам группы из успеваемости
         List<SubjectSchedule> schedules = new FgosScheduleParser(subjects)
                 .parse(schedule, performance.getSubjects(), group, scheduleGroup);
 
-        // Заголовки тематических планов, которые не подошли ни к одному предмету журнала
-        List<String> unmatched = thematicParser.getUnmatchedSubjects();
+        // Тематические планы: загруженные PDF (pdfPlans) и/или .docx.
+        // Если предмет есть в docx, его темы важнее.
+        Map<String, List<Topic>> plans = new HashMap<>();
+        List<String> unmatched = new ArrayList<>(); // заголовки из docx, не подошедшие ни к одному предмету
+        if (thematicPlan != null) {
+            ThematicPlanParser thematicParser = new ThematicPlanParser(subjects);
+            thematicParser.parse(thematicPlan);
+            unmatched = thematicParser.getUnmatchedSubjects();
 
-        // В файле тематических планов могут быть разделы разных групп.
-        // Берём раздел, где нашлось больше всего предметов нашей группы.
-        plans = chooseSection(thematicParser.getSections(), schedules);
-        unmatched.retainAll(plans.keySet()); // предупреждаем только про раздел нашей группы
+            // В файле тематических планов могут быть разделы разных групп.
+            // Берём раздел, где нашлось больше всего предметов нашей группы.
+            plans = chooseSection(thematicParser.getSections(), schedules);
+            unmatched.retainAll(plans.keySet()); // предупреждаем только про раздел нашей группы
+        }
 
         // Приказы студентов по порядку: у студента в журнале будет только номер,
         // а сами приказы выписываем внизу листа
@@ -154,6 +176,10 @@ public class JournalGenerator {
                 List<LocalDate> lessonDates = dates.subList(0, lessonCount);
 
                 List<Topic> topics = topicsFor(plans, subject, unmatched);
+                if (topics.isEmpty()) {
+                    // В docx нет — берём из PDF (семестр подбирается по часам ФГОС)
+                    topics = pdfPlans.find(subject, subjectSchedule.getTotalHours());
+                }
                 List<String> lessons = ThematicPlanParser.toLessons(topics, lessonCount);
 
                 // ФИО с инициалами из справочника; если там нет — фамилия из расписания

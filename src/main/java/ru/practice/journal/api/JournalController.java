@@ -7,9 +7,11 @@ import ru.practice.journal.excel.JournalGenerator;
 import ru.practice.journal.excel.JournalGenerationResult;
 import ru.practice.journal.parser.AcademicPerformanceParser;
 import ru.practice.journal.parser.BadFileException;
+import ru.practice.journal.repository.PlanRepository;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.io.InputStream;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
@@ -36,7 +38,6 @@ public class JournalController {
     public void generate(Context ctx) {
         // 1. Достаём файлы по именам полей формы. Если файла нет, будет null
         UploadedFile contingent = ctx.uploadedFile("contingent");
-        UploadedFile thematicPlan = ctx.uploadedFile("thematicPlan");
         UploadedFile fgos = ctx.uploadedFile("fgos");
         UploadedFile academicPerformance = ctx.uploadedFile("academicPerformance");
         String group = ctx.formParam("group");
@@ -46,10 +47,6 @@ public class JournalController {
         // 2. Проверяем, что всё на месте
         if (contingent == null) {
             error(ctx, "Загрузите файл контингента");
-            return;
-        }
-        if (thematicPlan == null) {
-            error(ctx, "Загрузите файл тематических планов");
             return;
         }
         if (fgos == null) {
@@ -66,13 +63,17 @@ public class JournalController {
         }
         group = group.trim();
 
-        // 3. Собираем журнал. try (...) сам закроет все 4 файла после работы
+        // 3. Собираем журнал. try (...) сам закроет все файлы после работы
         JournalGenerationResult result;
         try (InputStream c = contingent.content();
-             InputStream t = thematicPlan.content();
              InputStream f = fgos.content();
              InputStream a = academicPerformance.content()) {
-            result = generator.generateWithWarnings(c, t, f, a, group, scheduleGroup);
+            ThematicPlans plans = readThematicPlans(ctx);
+            if (plans.docx == null && plans.pdf.getSubjects().isEmpty()) {
+                error(ctx, "Загрузите файл тематических планов");
+                return;
+            }
+            result = generator.generateWithWarnings(c, docxStream(plans), f, a, group, scheduleGroup, plans.pdf);
         } catch (JournalException | BadFileException e) {
             // Понятная ошибка, например "нет студентов группы ..." или "файл пустой"
             error(ctx, e.getMessage());
@@ -113,10 +114,9 @@ public class JournalController {
     // и пишем причину в заголовок X-Subject-Warnings.
     public void generateAll(Context ctx) {
         UploadedFile contingent = ctx.uploadedFile("contingent");
-        UploadedFile thematicPlan = ctx.uploadedFile("thematicPlan");
         UploadedFile fgos = ctx.uploadedFile("fgos");
         UploadedFile academicPerformance = ctx.uploadedFile("academicPerformance");
-        if (contingent == null || thematicPlan == null || fgos == null || academicPerformance == null) {
+        if (contingent == null || fgos == null || academicPerformance == null) {
             error(ctx, "Загрузите все 4 файла");
             return;
         }
@@ -128,7 +128,11 @@ public class JournalController {
         try {
             // Файлы читаем в память один раз: для каждой группы нужен новый поток из тех же байтов
             byte[] c = contingent.content().readAllBytes();
-            byte[] t = thematicPlan.content().readAllBytes();
+            ThematicPlans plans = readThematicPlans(ctx); // PDF читаем один раз на все группы
+            if (plans.docx == null && plans.pdf.getSubjects().isEmpty()) {
+                error(ctx, "Загрузите файл тематических планов");
+                return;
+            }
             byte[] f = fgos.content().readAllBytes();
             byte[] a = academicPerformance.content().readAllBytes();
 
@@ -139,8 +143,8 @@ public class JournalController {
                     byte[] xlsx;
                     try {
                         xlsx = generator.generateWithWarnings(
-                                new ByteArrayInputStream(c), new ByteArrayInputStream(t),
-                                new ByteArrayInputStream(f), new ByteArrayInputStream(a), group, null
+                                new ByteArrayInputStream(c), docxStream(plans),
+                                new ByteArrayInputStream(f), new ByteArrayInputStream(a), group, null, plans.pdf
                         ).getXlsx();
                     } catch (JournalException | BadFileException e) {
                         warnings.add(group + ": " + e.getMessage());
@@ -173,6 +177,33 @@ public class JournalController {
                     String.join("; ", warnings).getBytes(StandardCharsets.UTF_8)));
         }
         ctx.result(zipBytes.toByteArray());
+    }
+
+    // Тематические планы из поля thematicPlan. Файлов можно выбрать сколько угодно:
+    // все .pdf ("Комплект РП ...") читаем вместе, .docx (старый формат) — один.
+    private static class ThematicPlans {
+        PlanRepository pdf;
+        byte[] docx; // null, если docx не загрузили
+    }
+
+    private ThematicPlans readThematicPlans(Context ctx) throws IOException {
+        List<InputStream> pdfFiles = new ArrayList<>();
+        ThematicPlans plans = new ThematicPlans();
+        for (UploadedFile file : ctx.uploadedFiles("thematicPlan")) {
+            byte[] bytes = file.content().readAllBytes();
+            if (file.filename().toLowerCase().endsWith(".pdf")) {
+                pdfFiles.add(new ByteArrayInputStream(bytes));
+            } else {
+                plans.docx = bytes;
+            }
+        }
+        plans.pdf = PlanRepository.fromPdfs(pdfFiles);
+        return plans;
+    }
+
+    // Для каждой группы нужен новый поток из тех же байтов docx
+    private static InputStream docxStream(ThematicPlans plans) {
+        return plans.docx == null ? null : new ByteArrayInputStream(plans.docx);
     }
 
     private void error(Context ctx, String text) {
