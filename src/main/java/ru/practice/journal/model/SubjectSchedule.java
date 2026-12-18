@@ -10,6 +10,7 @@ public class SubjectSchedule {
     private String subject;   // название по ФГОС, например "ОП.10 Численные методы"
     private int totalHours;   // всего часов по учебному плану
     private String teacher;   // преподаватель из расписания (там только фамилия)
+    private String controlForm = ""; // форма аттестации из "Уч планы": "экз ...", "дифзачет", "контр"
     private List<LocalDate> dates = new ArrayList<>(); // даты занятий, по порядку
 
     public SubjectSchedule(String subject, int totalHours) {
@@ -31,6 +32,14 @@ public class SubjectSchedule {
 
     public void setTeacher(String teacher) {
         this.teacher = teacher;
+    }
+
+    public String getControlForm() {
+        return controlForm;
+    }
+
+    public void setControlForm(String controlForm) {
+        this.controlForm = controlForm;
     }
 
     // Одна дата = одно занятие. Если в день две пары, дата будет в списке два раза.

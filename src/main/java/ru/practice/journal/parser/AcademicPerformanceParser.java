@@ -7,6 +7,7 @@ import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.ss.usermodel.Workbook;
 import ru.practice.journal.model.AcademicPerformance;
 import ru.practice.journal.model.ExamGrade;
+import ru.practice.journal.repository.SubjectRepository;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -49,6 +50,18 @@ public class AcademicPerformanceParser {
     // Превращает любую клетку в текст (число 4 -> "4", пустая -> "")
     private final DataFormatter formatter = new DataFormatter();
 
+    // Справочник предметов: переводит название курса LXP в предмет ФГОС.
+    // Может быть null — тогда названия оставляем как в файле.
+    private final SubjectRepository subjectRepository;
+
+    public AcademicPerformanceParser() {
+        this(null);
+    }
+
+    public AcademicPerformanceParser(SubjectRepository subjectRepository) {
+        this.subjectRepository = subjectRepository;
+    }
+
     // Читает файл и возвращает предметы и оценки нужной группы
     public AcademicPerformance parse(InputStream in, String groupName) throws IOException {
         TreeSet<String> subjects = new TreeSet<>(); // TreeSet: без повторов и по алфавиту
@@ -87,7 +100,7 @@ public class AcademicPerformanceParser {
 
                 // В одной клетке может быть несколько предметов, по одному на строку
                 for (String subject : text(row, subjectColumn).split("\n")) {
-                    subject = subject.trim();
+                    subject = toFgosName(subject.trim());
                     grades.add(new ExamGrade(fio, subject, grade));
 
                     // Предметы берём только у тех, кто учится в одной нашей группе.
@@ -131,6 +144,16 @@ public class AcademicPerformanceParser {
         }
 
         return new ArrayList<>(groups);
+    }
+
+    // В выгрузке на одну группу вместо предмета ФГОС стоит курс LXP
+    // ("Английский язык, уровень А2"). Без перевода в ФГОС оценки не найдутся в журнале.
+    private String toFgosName(String subject) {
+        if (subjectRepository == null) {
+            return subject;
+        }
+        String fgosName = subjectRepository.findFgosNameByLxpCourse(subject);
+        return fgosName != null ? fgosName : subject;
     }
 
     // Номер столбца по названию. Если столбца нет — понятная ошибка с вариантами названия

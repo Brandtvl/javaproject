@@ -13,6 +13,7 @@ import org.apache.poi.ss.usermodel.VerticalAlignment;
 import org.apache.poi.ss.usermodel.Workbook;
 import org.apache.poi.ss.util.CellRangeAddress;
 import org.apache.poi.ss.util.WorkbookUtil;
+import org.apache.poi.xssf.usermodel.XSSFRichTextString;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import ru.practice.journal.model.AcademicPerformance;
 import ru.practice.journal.model.Student;
@@ -32,9 +33,12 @@ import java.io.InputStream;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Random;
 
 // Сборка журнала группы в Excel (один файл на курс).
 //
@@ -53,6 +57,12 @@ public class JournalGenerator {
     private static final int NUMBER_COLUMN = 1;    // B: № п/п
     private static final int FIO_COLUMN = 2;       // C: ФИО
     private static final int FIRST_DATE_COLUMN = 3; // D: первая дата
+
+    // Сколько текущих оценок ставим студенту по предмету (как в образце: около 5)
+    private static final int CURRENT_GRADES = 5;
+
+    // Заголовок столбца аттестации. Нужную форму подчёркиваем
+    private static final String CONTROL_HEADER = "Экзамен / Зачет / Контрольная работа";
 
     private final SubjectRepository subjects;
     private final TeacherRepository teachers;
@@ -102,7 +112,7 @@ public class JournalGenerator {
             // Скорее всего группу ввели с ошибкой
             throw new JournalException("В файле контингента нет студентов группы " + group);
         }
-        AcademicPerformance performance = new AcademicPerformanceParser().parse(academicPerformance, group);
+        AcademicPerformance performance = new AcademicPerformanceParser(subjects).parse(academicPerformance, group);
         // В расписании может быть несколько групп: нужный блок учебного плана
         // выбираем по предметам группы из успеваемости
         List<SubjectSchedule> schedules = new FgosScheduleParser(subjects)
@@ -122,6 +132,10 @@ public class JournalGenerator {
             plans = chooseSection(thematicParser.getSections(), schedules);
             unmatched.retainAll(plans.keySet()); // предупреждаем только про раздел нашей группы
         }
+
+        // Приказы студентов по порядку: у студента в журнале будет только номер,
+        // а сами приказы выписываем внизу листа
+        List<Student> withOrders = studentsWithOrders(students);
 
         // 2. Собираем книгу: по два листа на каждый предмет
         try (Workbook workbook = new XSSFWorkbook()) {
@@ -160,8 +174,8 @@ public class JournalGenerator {
                 }
 
                 Sheet attendance = workbook.createSheet(sheetName(workbook, "Ж " + subject));
-                fillAttendance(attendance, styles, subject, performance.getGroup(), teacher,
-                        dates, students, performance);
+                fillAttendance(attendance, styles, subjectSchedule, performance.getGroup(), teacher,
+                        lessonCount, students, withOrders, performance);
 
                 Sheet lessonsSheet = workbook.createSheet(sheetName(workbook, subject));
                 fillLessons(lessonsSheet, styles, subject, performance.getGroup(), teacher, lessonDates, lessons);
@@ -217,8 +231,11 @@ public class JournalGenerator {
     }
 
     // Лист "Журнал посещаемости"
-    private void fillAttendance(Sheet sheet, Styles styles, String subject, String group, String teacher,
-                                List<LocalDate> dates, List<Student> students, AcademicPerformance performance) {
+    private void fillAttendance(Sheet sheet, Styles styles, SubjectSchedule schedule, String group, String teacher,
+                                int lessonCount, List<Student> students, List<Student> withOrders,
+                                AcademicPerformance performance) {
+        String subject = schedule.getSubject();
+        List<LocalDate> dates = schedule.getDates();
         int examColumn = FIRST_DATE_COLUMN + dates.size(); // после всех дат
         int finalColumn = examColumn + 1;
 
@@ -246,7 +263,9 @@ public class JournalGenerator {
             cell.setCellValue(dates.get(i));
             cell.setCellStyle(styles.date);
         }
-        setText(sheet, 9, examColumn, "Экзамен / Зачет / Контрольная работа", styles.header);
+        Cell control = cell(sheet, 9, examColumn);
+        control.setCellValue(controlHeader(schedule.getControlForm(), styles));
+        control.setCellStyle(styles.header);
         setText(sheet, 9, finalColumn, "Итоговая оценка", styles.header);
         sheet.getRow(9).setHeightInPoints(75); // даты повёрнуты, нужна высокая строка
 
@@ -259,14 +278,14 @@ public class JournalGenerator {
             number.setCellValue(s + 1);
             number.setCellStyle(styles.cell);
 
-            setText(sheet, rowNumber, FIO_COLUMN, fioWithOrder(student), styles.cell);
+            setText(sheet, rowNumber, FIO_COLUMN, fioWithOrder(student, withOrders), styles.cell);
 
-            // Текущие оценки не ставим (их ставит преподаватель), клетки пустые.
             // Серые клетки — дни, когда студента в группе нет:
             //   ушёл (перевод, отчисление, академ) — серые начиная с даты приказа;
             //   пришёл (зачисление) — серые ДО даты приказа.
             boolean hasDate = student.hasOrder() && student.getOrderDate() != null;
             boolean enrolled = "зачисление".equals(student.getOrderType());
+            List<Integer> freeDays = new ArrayList<>(); // номера занятий, где студент в группе
             for (int i = 0; i < dates.size(); i++) {
                 boolean gray = false;
                 if (hasDate && enrolled) {
@@ -275,31 +294,59 @@ public class JournalGenerator {
                     gray = !dates.get(i).isBefore(student.getOrderDate());
                 }
                 cell(sheet, rowNumber, FIRST_DATE_COLUMN + i).setCellStyle(gray ? styles.gray : styles.cell);
+                if (!gray && i < lessonCount) {
+                    freeDays.add(i); // день экзамена (даты после lessonCount) не берём
+                }
             }
 
             // Итоговая = оценка за экзамен из academic_performance.
-            // Если студент ушёл до экзамена (приказ раньше последнего занятия), оставляем пусто.
             Integer grade = performance.getExamGrade(student.getFio(), subject);
+
+            // Текущие оценки: в случайные дни, среднее = итоговой.
+            // Ставим и тем, кто потом ушёл, — но только в дни, когда студент был в группе.
+            if (grade != null) {
+                Random random = new Random((student.getFio() + subject).hashCode());
+                Collections.shuffle(freeDays, random);
+                int count = Math.min(CURRENT_GRADES, freeDays.size());
+                List<Integer> marks = currentGrades(grade, count, random);
+                for (int k = 0; k < count; k++) {
+                    cell(sheet, rowNumber, FIRST_DATE_COLUMN + freeDays.get(k)).setCellValue(marks.get(k));
+                }
+            }
+
+            // Если студент ушёл до экзамена (приказ раньше последнего занятия), экзамен и итоговая пустые.
+            // Зачисленный студент никуда не ушёл — ему оценку ставим как всем.
             LocalDate lastDate = dates.get(dates.size() - 1);
-            // Зачисленный студент никуда не ушёл — ему оценку ставим как всем
             boolean leftBeforeExam = hasDate && !enrolled
                     && !student.getOrderDate().isAfter(lastDate);
-            if (leftBeforeExam) {
-                grade = null;
-            }
             Cell exam = cell(sheet, rowNumber, examColumn);
             Cell total = cell(sheet, rowNumber, finalColumn);
             exam.setCellStyle(styles.cell);
             total.setCellStyle(styles.cell);
-            if (grade != null) {
-                exam.setCellValue(grade);
-                total.setCellValue(grade);
+            if (!leftBeforeExam) {
+                if (grade == null || grade == 2) {
+                    // Оценки нет или "2" — студент не аттестован
+                    exam.setCellValue("н/а");
+                    total.setCellValue("н/а");
+                } else {
+                    exam.setCellValue(grade);
+                    total.setCellValue(grade);
+                }
             }
 
             rowNumber++;
         }
 
         setText(sheet, rowNumber + 2, FIO_COLUMN, "Подпись педагога", null);
+
+        // Под таблицей — список приказов: "1 | Приказ о переводе № ... от ..."
+        rowNumber += 4;
+        for (int i = 0; i < withOrders.size(); i++) {
+            Cell number = cell(sheet, rowNumber, NUMBER_COLUMN);
+            number.setCellValue(i + 1);
+            setText(sheet, rowNumber, FIO_COLUMN, orderText(withOrders.get(i)), null);
+            rowNumber++;
+        }
 
         // Ширина столбцов (в 1/256 символа)
         sheet.setColumnWidth(0, 3 * 256);
@@ -359,20 +406,84 @@ public class JournalGenerator {
         sheet.setColumnWidth(3, 11 * 256);
     }
 
-    // "Верещагин Пантелеймон Прокофьевич" + приказ, если он есть:
-    // "Верещагин Пантелеймон Прокофьевич (перевод № 202604/01/2-ФНН от 01.04.2026)"
-    static String fioWithOrder(Student student) {
-        if (!student.hasOrder()) {
+    // Текущие оценки, у которых среднее ровно grade.
+    // Все оценки = grade, но для 3 и 4 одну пару заменяем на (grade-1) и (grade+1):
+    // 4, 4, 3, 5, 4 -> среднее 4. Порядок перемешиваем.
+    static List<Integer> currentGrades(int grade, int count, Random random) {
+        List<Integer> marks = new ArrayList<>();
+        for (int i = 0; i < count; i++) {
+            marks.add(grade);
+        }
+        if (count >= 2 && grade >= 3 && grade <= 4) {
+            marks.set(0, grade - 1);
+            marks.set(1, grade + 1);
+        }
+        Collections.shuffle(marks, random);
+        return marks;
+    }
+
+    // Студенты с приказами по порядку дат (одинаковая дата — по номеру приказа).
+    // Номер в этом списке + 1 = номер приказа в журнале.
+    static List<Student> studentsWithOrders(List<Student> students) {
+        List<Student> result = new ArrayList<>();
+        for (Student s : students) {
+            if (s.hasOrder()) {
+                result.add(s);
+            }
+        }
+        result.sort(Comparator
+                .comparing(Student::getOrderDate, Comparator.nullsLast(Comparator.naturalOrder()))
+                .thenComparing(Student::getOrderNumber, Comparator.nullsLast(Comparator.naturalOrder())));
+        return result;
+    }
+
+    // "Верещагин Пантелеймон Прокофьевич" + номер приказа из списка внизу листа:
+    // "Верещагин Пантелеймон Прокофьевич 1"
+    static String fioWithOrder(Student student, List<Student> withOrders) {
+        int index = withOrders.indexOf(student);
+        if (index == -1) {
             return student.getFio();
         }
-        String text = student.getFio() + " (" + student.getOrderType();
+        return student.getFio() + " " + (index + 1);
+    }
+
+    // Текст приказа для списка внизу: "Приказ о переводе № 202604/01/2-ФНН от 01.04.2026"
+    static String orderText(Student student) {
+        String text = switch (student.getOrderType()) {
+            case "перевод" -> "Приказ о переводе";
+            case "отчисление" -> "Приказ об отчислении";
+            case "академический отпуск" -> "Приказ об уходе в академический отпуск";
+            case "зачисление" -> "Приказ о зачислении";
+            default -> "Приказ (" + student.getOrderType() + ")";
+        };
         if (student.getOrderNumber() != null) {
             text += " № " + student.getOrderNumber();
         }
         if (student.getOrderDate() != null) {
             text += " от " + student.getOrderDate().format(DATE_FORMAT);
         }
-        return text + ")";
+        return text;
+    }
+
+    // Заголовок "Экзамен / Зачет / Контрольная работа", в котором подчёркнута
+    // форма аттестации из листа "Уч планы": "экз ..." -> Экзамен, "дифзачет" -> Зачет,
+    // "контр" -> Контрольная работа. Если форма не указана — ничего не подчёркиваем.
+    private static XSSFRichTextString controlHeader(String controlForm, Styles styles) {
+        XSSFRichTextString text = new XSSFRichTextString(CONTROL_HEADER);
+        String form = controlForm.toLowerCase();
+        String word = null;
+        if (form.startsWith("экз")) {
+            word = "Экзамен";
+        } else if (form.contains("зач")) {
+            word = "Зачет";
+        } else if (form.contains("контр")) {
+            word = "Контрольная работа";
+        }
+        if (word != null) {
+            int start = CONTROL_HEADER.indexOf(word);
+            text.applyFont(start, start + word.length(), styles.underlineFont);
+        }
+        return text;
     }
 
     // Имя листа в Excel: не длиннее 31 символа и без символов \ / ? * [ ] :
@@ -420,10 +531,15 @@ public class JournalGenerator {
         CellStyle gray;     // клетка после даты приказа
         CellStyle date;     // дата в шапке журнала (повёрнута вертикально)
         CellStyle dateFlat; // дата на листе учёта занятий
+        Font underlineFont; // жирный подчёркнутый — для формы аттестации
 
         Styles(Workbook workbook) {
             Font boldFont = workbook.createFont();
             boldFont.setBold(true);
+
+            underlineFont = workbook.createFont();
+            underlineFont.setBold(true);
+            underlineFont.setUnderline(Font.U_SINGLE);
 
             Font titleFont = workbook.createFont();
             titleFont.setBold(true);
