@@ -50,7 +50,7 @@ import java.util.List;
 //
 // Как пользоваться:
 //   byte[] xlsx = new StatementGenerator(subjects, teachers, specialties)
-//           .generate(contingent, schedule, academicPerformance, "2Р1-НН-9.24", null);
+//           .generate(contingent, schedule, academicPerformance, "2Р1-НН-9.24", null, "2025-2026");
 public class StatementGenerator {
 
     private static final DateTimeFormatter DATE_FORMAT = DateTimeFormatter.ofPattern("dd.MM.yyyy");
@@ -59,7 +59,7 @@ public class StatementGenerator {
             + "«Академия информационных технологий «Информационно-технологический хаб (центр) Нижний Новгород»\n"
             + "603105, г. Нижний Новгород, ул. Ванеева, д. 18/21\n"
             + "ОГРН: 1245200016742, ИНН: 5262395732";
-    static final String DIRECTOR = "Паламарчук А.С.";
+    static final String DIRECTOR = "Умилина Г.В.";
 
     // Группы предметов в сводной ведомости — в этом порядке, как в образце
     static final String DIFF_ZACHET = "Дифференцированный зачет";
@@ -91,6 +91,13 @@ public class StatementGenerator {
     // scheduleGroup — как группа подписана в недельной сетке расписания (может быть null), как в журнале
     public byte[] generate(InputStream contingent, InputStream schedule, InputStream academicPerformance,
                            String group, String scheduleGroup) throws IOException {
+        return generate(contingent, schedule, academicPerformance, group, scheduleGroup, null);
+    }
+
+    // academicYear — учебный год, который ввели на сайте ("2025-2026").
+    // Пусто или null — берём год из контингента ("2 семестр 25-26" -> "2025-2026").
+    public byte[] generate(InputStream contingent, InputStream schedule, InputStream academicPerformance,
+                           String group, String scheduleGroup, String academicYear) throws IOException {
         // 1. Читаем файлы. Контингент нужен дважды (студенты и шапка), поэтому держим его байты
         byte[] contingentBytes = contingent.readAllBytes();
         ContingentParser contingentParser = new ContingentParser();
@@ -99,6 +106,10 @@ public class StatementGenerator {
             throw new JournalException("В файле контингента нет студентов группы " + group);
         }
         GroupInfo info = contingentParser.readGroupInfo(new ByteArrayInputStream(contingentBytes), group);
+        String year = info.getAcademicYear();
+        if (academicYear != null && !academicYear.isBlank()) {
+            year = academicYear.trim();
+        }
         AcademicPerformance performance = new AcademicPerformanceParser(subjects).parse(academicPerformance, group);
         List<SubjectSchedule> schedules = new FgosScheduleParser(subjects)
                 .parse(schedule, performance.getSubjects(), group, scheduleGroup);
@@ -131,11 +142,11 @@ public class StatementGenerator {
         try (Workbook workbook = new XSSFWorkbook()) {
             Styles styles = new Styles(workbook);
             fillSummary(workbook.createSheet("Сводная ведомость"), styles, statements, students,
-                    performance, info, specialty, group, documentDate);
+                    performance, info, year, specialty, group, documentDate);
             for (Statement st : statements) {
                 // Имя листа — предмет без кода, как в образце ("Психология общения")
                 Sheet sheet = workbook.createSheet(JournalGenerator.sheetName(workbook, withoutCode(st.subject)));
-                fillSubject(sheet, styles, st, students, performance, info, specialty, group, documentDate);
+                fillSubject(sheet, styles, st, students, performance, info, year, specialty, group, documentDate);
             }
 
             // Excel пересчитает формулы сам, но программы-просмотрщики — нет.
@@ -207,7 +218,7 @@ public class StatementGenerator {
 
     // Лист "Сводная ведомость"
     private void fillSummary(Sheet sheet, Styles styles, List<Statement> statements, List<Student> allStudents,
-                             AcademicPerformance performance, GroupInfo info, Specialty specialty,
+                             AcademicPerformance performance, GroupInfo info, String year, Specialty specialty,
                              String group, LocalDate documentDate) {
         final int numberCol = 1;              // B
         final int fioCol = 2;                 // C
@@ -219,7 +230,7 @@ public class StatementGenerator {
         merge(sheet, 1, 4, numberCol, Math.max(lastCol, fioCol));
         setText(sheet, 6, numberCol, "Сводная зачетно-экзаменационная ведомость", styles.centerBold);
         merge(sheet, 6, 6, numberCol, Math.max(lastCol, fioCol));
-        setText(sheet, 8, numberCol, "Учебный год: " + info.getAcademicYear(), styles.bold);
+        setText(sheet, 8, numberCol, "Учебный год: " + year, styles.bold);
         setText(sheet, 8, firstSubjectCol + 3, "Семестр: " + number(info.getSemesterFromStart()), styles.bold);
         setText(sheet, 9, numberCol, "Специальность: " + (specialty == null ? "" : specialty.getName()), styles.bold);
         setText(sheet, 10, numberCol, "Квалификация: " + (specialty == null ? "" : capitalize(specialty.getQualification())),
@@ -307,9 +318,11 @@ public class StatementGenerator {
         setText(sheet, row, fioCol, "Преподаватели (подпись)", styles.cellLeftBold);
         setText(sheet, row + 1, fioCol, "Преподаватели Ф.И.О.", styles.cellLeftBold);
         for (int s = 0; s < statements.size(); s++) {
-            setText(sheet, row, firstSubjectCol + s, "", styles.cell);
+            // В строку подписи копируем ФИО с инициалами преподавателя (по центру)
+            setText(sheet, row, firstSubjectCol + s, statements.get(s).teacher, styles.headerVertical);
             setText(sheet, row + 1, firstSubjectCol + s, statements.get(s).teacher, styles.headerVertical);
         }
+        sheet.getRow(row).setHeightInPoints(100);
         sheet.getRow(row + 1).setHeightInPoints(100);
         row += 5;
 
@@ -328,13 +341,13 @@ public class StatementGenerator {
 
     // Лист одного предмета
     private void fillSubject(Sheet sheet, Styles styles, Statement st, List<Student> allStudents,
-                             AcademicPerformance performance, GroupInfo info, Specialty specialty,
+                             AcademicPerformance performance, GroupInfo info, String year, Specialty specialty,
                              String group, LocalDate documentDate) {
         setText(sheet, 1, 0, ORGANIZATION, styles.centerBold);
         merge(sheet, 1, 3, 0, 7);
         sheet.getRow(1).setHeightInPoints(30);
         setText(sheet, 5, 0, "Зачетно-экзаменационная ведомость за " + number(info.getSemester())
-                + " семестр " + info.getAcademicYear() + " уч.г.", styles.centerBold);
+                + " семестр " + year + " уч.г.", styles.centerBold);
         merge(sheet, 5, 5, 0, 7);
         setText(sheet, 7, 0, "Специальность: " + (specialty == null ? "" : specialty.getName()), styles.bold);
         setText(sheet, 9, 0, "Группа: " + group, styles.bold);
@@ -373,7 +386,8 @@ public class StatementGenerator {
             Cell grade = cell(sheet, row, 3);
             grade.setCellStyle(styles.cell);
             putGrade(grade, performance.getExamGrade(student.getFio(), st.subject));
-            setText(sheet, row, 4, "", styles.cell);
+            // Подпись преподавателя: ФИО с инициалами по центру объединённой клетки E:F
+            setText(sheet, row, 4, st.teacher, styles.cell);
             setText(sheet, row, 5, "", styles.cell);
             merge(sheet, row, row, 4, 5);
         }

@@ -174,7 +174,8 @@ public class JournalController {
                     if (statements != null) {
                         try {
                             byte[] statementXlsx = statements.generate(new ByteArrayInputStream(c),
-                                    new ByteArrayInputStream(f), new ByteArrayInputStream(a), group, null);
+                                    new ByteArrayInputStream(f), new ByteArrayInputStream(a), group, null,
+                                    ctx.formParam("academicYear"));
                             zip.putNextEntry(new ZipEntry("Ведомости " + group.replace("/", "-") + ".xlsx"));
                             zip.write(statementXlsx);
                             zip.closeEntry();

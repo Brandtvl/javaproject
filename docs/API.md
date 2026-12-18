@@ -461,6 +461,7 @@ if (warnings) {
 | `academicPerformance` | успеваемость LXP `.xlsx`                        |
 | `group`               | группа, например `2Р1-НН-9.24`                  |
 | `scheduleGroup`       | необязательно, группа в недельной сетке          |
+| `academicYear`        | необязательно, учебный год для шапки («2025-2026»); пусто — из контингента |
 
 Ответ `200`: файл, `Content-Disposition: attachment; filename="statements.xlsx"; filename*=UTF-8''Ведомости%20...`.
 
