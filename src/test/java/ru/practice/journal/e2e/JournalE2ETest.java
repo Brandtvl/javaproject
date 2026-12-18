@@ -132,6 +132,21 @@ class JournalE2ETest {
         assertThat(page.locator("#healthStatus")).hasText("Сервер работает");
     }
 
+    // Кнопка "Очистить" и обновление страницы сбрасывают выбранные файлы
+    @Test
+    void clearButtonAndReloadResetForm() throws Exception {
+        open("index.html");
+        chooseAllFiles("");
+        assertEquals(1, page.locator("input[name=contingent]").evaluate("el => el.files.length"));
+
+        page.click("#clearBtn");
+        assertEquals(0, page.locator("input[name=contingent]").evaluate("el => el.files.length"));
+
+        chooseAllFiles("");
+        page.reload();
+        assertEquals(0, page.locator("input[name=fgos]").evaluate("el => el.files.length"));
+    }
+
     // Сценарий 2. Загрузили 4 файла, нажали "Сформировать журнал" -> скачался журнал группы
     @Test
     void journalForOneGroup() throws Exception {
